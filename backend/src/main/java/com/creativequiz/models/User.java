@@ -1,0 +1,49 @@
+package com.creativequiz.models;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.sql.Timestamp;
+
+@Entity
+@Table(name = "nguoi_dung")
+@Data
+@NoArgsConstructor
+public class User {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "ten")
+    private String username;
+
+    @Column(name = "email", unique = true)
+    private String email;
+
+    @Column(name = "mat_khau")
+    private String password;
+
+    @Column(name = "vai_tro")
+    private String role;
+
+    @Column(name = "cap_do")
+    private String level;
+
+    @Column(name = "so_thich", columnDefinition = "TEXT")
+    private String interests;
+
+    @Column(name = "ky_nang", columnDefinition = "TEXT")
+    private String skills;
+
+    @Column(name = "trang_thai")
+    private String status = "hoat_dong";
+
+    @Column(name = "ngay_tao", insertable = false, updatable = false)
+    private Timestamp createdAt;
+
+    public User(String username, String email, String password) {
+        this.username = username;
+        this.email = email;
+        this.password = password;
+    }
+}

@@ -1,0 +1,47 @@
+package com.creativequiz.models;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "khoa_hoc")
+@Data
+@NoArgsConstructor
+public class Course {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "ten_khoa_hoc")
+    private String title;
+
+    @Column(name = "mo_ta", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "cap_do")
+    private String level;
+
+    @Column(name = "trang_thai")
+    private String status = "hoat_dong";
+
+    @Column(name = "hinh_anh", columnDefinition = "VARCHAR(500)")
+    private String imageUrl;
+
+    @Column(name = "ngay_tao", insertable = false, updatable = false)
+    private Timestamp createdAt;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "category_id")
+    private Category category;
+
+    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<Lesson> lessons = new ArrayList<>();
+
+    @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<Quiz> quizzes = new ArrayList<>();
+}

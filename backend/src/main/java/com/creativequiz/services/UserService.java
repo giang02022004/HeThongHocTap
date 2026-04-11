@@ -25,7 +25,14 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new Exception("Không tìm thấy người dùng!"));
 
-        if (profileData.getUsername() != null) user.setUsername(profileData.getUsername());
+        // Kiểm tra độc nhất của username nếu người dùng muốn đổi tên
+        if (profileData.getUsername() != null && !profileData.getUsername().equals(user.getUsername())) {
+            if (userRepository.existsByUsername(profileData.getUsername())) {
+                throw new Exception("Tên người dùng này đã được sử dụng!");
+            }
+            user.setUsername(profileData.getUsername());
+        }
+
         if (profileData.getInterests() != null) user.setInterests(profileData.getInterests());
         if (profileData.getSkills() != null) user.setSkills(profileData.getSkills());
 

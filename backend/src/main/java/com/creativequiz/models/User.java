@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.sql.Timestamp;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 @Entity
 @Table(name = "nguoi_dung")
@@ -14,7 +16,7 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "ten")
+    @Column(name = "ten", unique = true)
     private String username;
 
     @Column(name = "email", unique = true)
@@ -48,5 +50,13 @@ public class User {
         this.username = username;
         this.email = email;
         this.password = password;
+    }
+
+    @JsonProperty("roles")
+    public List<String> getRoles() {
+        if (this.role == null || this.role.isEmpty()) {
+            return java.util.Collections.singletonList("ROLE_USER");
+        }
+        return java.util.Collections.singletonList(this.role);
     }
 }

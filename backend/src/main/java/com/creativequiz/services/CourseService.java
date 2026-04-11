@@ -38,8 +38,22 @@ public class CourseService {
         return courseRepository.findAllActive();
     }
 
+    @Transactional(readOnly = true)
     public Optional<Course> getCourseById(Long id) {
-        return courseRepository.findById(id);
+        Optional<Course> course = courseRepository.findById(id);
+        if (course.isPresent()) {
+            // Khởi tạo các collection LAZY để tránh lỗi không nạp được video/tài liệu ở Frontend
+            Course c = course.get();
+            c.getLessons().forEach(lesson -> {
+                lesson.getVideos().size(); // Trigger load video list
+                lesson.getReadingContents().size(); // Trigger load reading content
+            });
+            // Khởi tạo Quiz và câu hỏi
+            c.getQuizzes().forEach(quiz -> {
+                quiz.getQuestions().forEach(q -> q.getOptions().size());
+            });
+        }
+        return course;
     }
 
     /**

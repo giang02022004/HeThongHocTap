@@ -38,11 +38,13 @@ public class JwtUtils {
   }
 
   public ResponseCookie generateJwtCookie(UserDetailsImpl userPrincipal) {
-    String jwt = generateTokenFromUsername(userPrincipal.getUsername());
+    String jwt = generateTokenFromUserId(userPrincipal.getId());
     ResponseCookie cookie = ResponseCookie.from(jwtCookie, jwt)
         .path("/api")
         .maxAge(24 * 60 * 60) // 24 hours
         .httpOnly(true)
+        .sameSite("Lax")
+        .secure(false) // Set to true if using HTTPS
         .build();
     return cookie;
   }
@@ -54,14 +56,14 @@ public class JwtUtils {
     return cookie;
   }
 
-  public String getUserNameFromJwtToken(String token) {
+  public String getUserIdFromJwtToken(String token) {
     return Jwts.parserBuilder().setSigningKey(key()).build()
                .parseClaimsJws(token).getBody().getSubject();
   }
   
-  public String generateTokenFromUsername(String username) {
+  public String generateTokenFromUserId(Long userId) {
     return Jwts.builder()
-        .setSubject(username)
+        .setSubject(userId.toString())
         .setIssuedAt(new Date())
         .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
         .signWith(key(), SignatureAlgorithm.HS256)

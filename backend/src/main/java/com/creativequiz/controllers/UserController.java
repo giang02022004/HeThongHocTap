@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
@@ -25,6 +27,9 @@ public class UserController {
 
     @Autowired
     private com.creativequiz.services.CloudinaryService cloudinaryService;
+
+    @Autowired
+    private com.creativequiz.security.jwt.JwtUtils jwtUtils;
 
     @PostMapping("/avatar")
     public ResponseEntity<?> uploadAvatar(

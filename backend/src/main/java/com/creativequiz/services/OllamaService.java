@@ -140,7 +140,9 @@ public class OllamaService {
         }
         
         promptBuilder.append("\nCâu hỏi mới nhất: ").append(userMessage).append("\n");
-        promptBuilder.append("Hãy trả lời dựa trên lịch sử và ngữ cảnh trên (ngắn gọn, dưới 150 từ):");
+        promptBuilder.append("YÊU CẦU QUAN TRỌNG: Trả lời cực kỳ ngắn gọn, súc tích (TỐI ĐA 3 CÂU). ");
+        promptBuilder.append("Đi thẳng vào vấn đề bài học, không chào hỏi rườm rà, không lặp lại câu hỏi. ");
+        promptBuilder.append("Nếu không có thông tin trong ngữ cảnh, hãy trả lời theo kiến thức của bạn một cách đơn giản nhất.");
 
         return generate(promptBuilder.toString(), 100);
     }

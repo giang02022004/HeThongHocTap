@@ -8,6 +8,7 @@ import com.creativequiz.repository.LessonRepository;
 import com.creativequiz.repository.UserRepository;
 import com.creativequiz.security.services.UserDetailsImpl;
 import com.creativequiz.services.OllamaService;
+import com.creativequiz.services.AiService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -113,16 +114,18 @@ public class AiController {
         List<AiChatMessage> historyForAI = new ArrayList<>(recentHistory);
         Collections.reverse(historyForAI);
 
-        // 5. Gọi AI nếu Ollama đang chạy
-        if (!ollamaService.isRunning()) {
-            return ResponseEntity.ok(Map.of("response", "SmartBuddy hiện đang 'nghỉ ngơi' (Ollama chưa chạy)."));
+        // 5. Gọi AI
+        String aiResponse;
+        if (ollamaService.isRunning()) {
+            aiResponse = ollamaService.chatWithContextAndHistory(messageContent, historyForAI, context);
+        } else {
+            // Fallback sang Gemini nếu Ollama không chạy
+            aiResponse = aiService.chatWithContextAndHistory(messageContent, historyForAI, context);
         }
 
-        // Lưu câu hỏi của User vào DB (chỉ lưu nếu không phải trùng lặp đã xử lý ở trên)
+        // Lưu câu hỏi của User vào DB (đã kiểm tra trùng lặp ở trên)
         AiChatMessage userMsg = new AiChatMessage(user, "user", messageContent);
         aiChatRepo.save(userMsg);
-
-        String aiResponse = ollamaService.chatWithContextAndHistory(messageContent, historyForAI, context);
 
         // 6. Lưu câu trả lời của AI vào DB
         AiChatMessage assistantMsg = new AiChatMessage(user, "assistant", aiResponse);

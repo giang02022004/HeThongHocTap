@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Comparator;
+import com.creativequiz.models.AiChatMessage;
 
 @Service
 public class AiService {
@@ -128,6 +129,43 @@ public class AiService {
         return "Bạn là một trợ lý tóm tắt thông tin thông minh.\n" +
                "Hãy tóm tắt đoạn văn bản dưới đây thành 3-5 gạch đầu dòng ngắn gọn bằng ngôn ngữ bình dân, dễ hiểu.\n" +
                "Đoạn văn bản cần tóm tắt:\n" + text;
+    }
+
+    public String chatWithContextAndHistory(String userMessage, List<AiChatMessage> history, String context) {
+        String url = GEMINI_API_URL + apiKey;
+        RestTemplate restTemplate = new RestTemplate();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        StringBuilder promptBuilder = new StringBuilder();
+        promptBuilder.append("Bạn là SmartBuddy - Trợ lý học tập thông minh.\n");
+        promptBuilder.append("YÊU CẦU QUAN TRỌNG: Trả lời cực kỳ ngắn gọn, súc tích (TỐI ĐA 3 CÂU). Đi thẳng vào vấn đề.\n");
+        promptBuilder.append("DỮ LIỆU BÀI HỌC (Nếu có): ").append(context != null ? context : "N/A").append("\n\n");
+        
+        promptBuilder.append("LỊCH SỬ HỘI THOẠI:\n");
+        if (history != null) {
+            for (AiChatMessage msg : history) {
+                promptBuilder.append(msg.getRole().equals("user") ? "Người dùng: " : "SmartBuddy: ")
+                             .append(msg.getContent()).append("\n");
+            }
+        }
+        
+        promptBuilder.append("\nCâu hỏi mới nhất: ").append(userMessage);
+
+        Map<String, Object> body = new HashMap<>();
+        Map<String, Object> part = new HashMap<>();
+        part.put("text", promptBuilder.toString());
+        Map<String, Object> content = new HashMap<>();
+        content.put("parts", List.of(part));
+        body.put("contents", List.of(content));
+
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
+        try {
+            Map<String, Object> response = restTemplate.postForObject(url, request, Map.class);
+            return extractTextFromResponse(response);
+        } catch (Exception e) {
+            return "Xin lỗi, hiện tại tôi đang gặp chút trục trặc nhỏ trong việc xử lý tin nhắn.";
+        }
     }
 
     private String extractTextFromResponse(Map<String, Object> response) {

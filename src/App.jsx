@@ -5,10 +5,13 @@ import PrivateRoute from './components/common/PrivateRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Home from './pages/Home';
+import CareerPathway from './pages/CareerPathway';
 import QuizSession from './pages/QuizSession';
 import QuizResult from './pages/QuizResult';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/common/AdminRoute';
+import Profile from './pages/Profile';
+import AIChatBot from './components/AIChatBot';
 
 function App() {
   return (
@@ -20,6 +23,11 @@ function App() {
           <Route path="/" element={
             <PrivateRoute>
               <Home />
+            </PrivateRoute>
+          } />
+          <Route path="/career-pathway" element={
+            <PrivateRoute>
+              <CareerPathway />
             </PrivateRoute>
           } />
           <Route path="/quiz/:id" element={
@@ -37,8 +45,14 @@ function App() {
               <AdminDashboard />
             </AdminRoute>
           } />
+          <Route path="/profile" element={
+            <PrivateRoute>
+              <Profile />
+            </PrivateRoute>
+          } />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        <AIChatBot />
       </Router>
     </AuthProvider>
   );

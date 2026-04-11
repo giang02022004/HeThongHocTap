@@ -19,6 +19,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.post('/auth/signin', { username, password });
       const userData = response.data;
+      // Note: jwt is now handled via secure HttpOnly cookie
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
       return userData;
@@ -35,13 +36,24 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('user');
-    setUser(null);
+  const logout = async () => {
+    try {
+       await api.post('/auth/signout');
+    } catch (err) {
+       console.error("Signout failed", err);
+    } finally {
+       localStorage.clear();
+       setUser(null);
+    }
+  };
+
+  const updateUser = (userData) => {
+    localStorage.setItem('user', JSON.stringify(userData));
+    setUser(userData);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
       {!loading && children}
     </AuthContext.Provider>
   );

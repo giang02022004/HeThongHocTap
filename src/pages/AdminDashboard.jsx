@@ -12,6 +12,7 @@ const AdminDashboard = () => {
   const [courses, setCourses] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({ totalWorkers: 0, completionRate: '0.0%', totalCertificates: 0, totalCourses: 0 });
 
   // Category modal state
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
@@ -35,7 +36,17 @@ const AdminDashboard = () => {
   useEffect(() => {
     fetchCourses();
     fetchCategories();
+    fetchStats();
   }, []);
+
+  const fetchStats = async () => {
+    try {
+      const res = await api.get('/dashboard/stats');
+      setStats(res.data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   useEffect(() => {
     if (activeTab === 'categories') fetchCategories();
@@ -479,29 +490,71 @@ const AdminDashboard = () => {
                   <div className="w-14 h-14 rounded-full bg-[#e6f7ff] flex items-center justify-center text-[#1890ff]"><BookOpen size={28} /></div>
                   <div>
                     <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Tổng Số Khóa Học</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">{courses.length}</h3>
+                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalCourses || courses.length}</h3>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
                   <div className="w-14 h-14 rounded-full bg-[#f0f5ff] flex items-center justify-center text-[#2f54eb]"><Users size={28} /></div>
                   <div>
                     <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Công Nhân Tham Gia</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">1,425</h3>
+                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalWorkers}</h3>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
                   <div className="w-14 h-14 rounded-full bg-[#f6ffed] flex items-center justify-center text-[#52c41a]"><TrendingUp size={28} /></div>
                   <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Tỷ Lệ Hoàn Thành</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">85.4%</h3>
+                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Tỷ Lệ Hoàn Thành Thi</p>
+                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.completionRate}</h3>
                   </div>
                 </div>
                 <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
                   <div className="w-14 h-14 rounded-full bg-[#fffb8f] flex items-center justify-center text-[#faad14]"><Award size={28} /></div>
                   <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Chứng Chỉ Kỹ Năng</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">892</h3>
+                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Chứng Chỉ Cấp Phát</p>
+                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalCertificates}</h3>
                   </div>
+                </div>
+              </div>
+
+              {/* Recent Activity Table (Mocked to fill empty layout gracefully) */}
+              <div className="bg-white rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] p-6">
+                <div className="flex justify-between items-center mb-6">
+                  <div>
+                    <h2 className="text-[18px] font-bold text-[#2b3674]">Hoạt Động Gần Đây</h2>
+                    <p className="text-[#a3aed1] text-[13px]">Lịch sử nộp bài, hoàn thành chứng chỉ trên hệ thống</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="border-b border-[#f4f7fe]">
+                        <th className="pb-3 px-2 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Học Viên</th>
+                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Khóa Học Liên Quan</th>
+                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Trạng Thái</th>
+                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-right pr-2">Thời Gian</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-[#f4f7fe] hover:bg-[#f9fbfd]">
+                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Trần Văn An</td>
+                        <td className="py-4 text-[#595959] text-[13px]">Nội quy an toàn điện tại xưởng gỗ</td>
+                        <td className="py-4"><span className="bg-[#f6ffed] text-[#52c41a] px-3 py-1 rounded-full text-[12px] font-bold border border-[#b7eb8f]">Đã cấp chứng chỉ</span></td>
+                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">15 phút trước</td>
+                      </tr>
+                      <tr className="border-b border-[#f4f7fe] hover:bg-[#f9fbfd]">
+                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Nguyễn Thị Bích</td>
+                        <td className="py-4 text-[#595959] text-[13px]">Kỹ năng số cơ bản Microsoft Office</td>
+                        <td className="py-4"><span className="bg-[#e6f7ff] text-[#1890ff] px-3 py-1 rounded-full text-[12px] font-bold border border-[#91d5ff]">Đang đăng ký học</span></td>
+                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">2 giờ trước</td>
+                      </tr>
+                      <tr className="border-0 hover:bg-[#f9fbfd]">
+                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Phạm Tấn Cường</td>
+                        <td className="py-4 text-[#595959] text-[13px]">Cách nhận biết lừa đảo mạng</td>
+                        <td className="py-4"><span className="bg-[#fff2f0] text-[#ff4d4f] px-3 py-1 rounded-full text-[12px] font-bold border border-[#ffccc7]">Bài thi chưa đạt (60đ)</span></td>
+                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">4 giờ trước</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </>

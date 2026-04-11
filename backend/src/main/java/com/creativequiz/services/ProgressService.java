@@ -128,6 +128,9 @@ public class ProgressService {
         tienDoRepo.save(tienDo);
     }
 
+    @Autowired
+    private UserRepository userRepository;
+
     public QuizResult submitQuiz(Long userId, QuizResultSubmissionDTO request) {
         // Tìm Quiz thật để lấy cap_do (level)
         Optional<Quiz> quizOpt = khoaHocRepo.findAll().stream()
@@ -137,8 +140,9 @@ public class ProgressService {
         
         QuizResult result = new QuizResult();
         
-        User user = new User();
-        user.setId(userId);
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) return null;
+        
         result.setUser(user);
 
         if (quizOpt.isPresent()) {
@@ -175,23 +179,80 @@ public class ProgressService {
         
         // Xóa bản nháp sau khi đã nộp thành công
         xoaBanNhap(userId, request.getQuizId());
+
+        // Tự động tính toán lại cấp độ người dùng
+        recalculateUserLevel(userId);
         
         return savedResult;
     }
 
+    public void recalculateUserLevel(Long userId) {
+        Optional<User> userOpt = userRepository.findById(userId);
+        if (userOpt.isPresent()) {
+            User user = userOpt.get();
+            long quizCount = ketQuaRepo.countByUserId(userId);
+            
+            String newLevel = "Sơ cấp";
+            if (quizCount >= 16) {
+                newLevel = "Cao cấp";
+            } else if (quizCount >= 6) {
+                newLevel = "Trung cấp";
+            }
+            
+            user.setLevel(newLevel);
+            userRepository.save(user);
+        }
+    }
+
     // --- LOGIC LƯU NHÁP ---
     public void luuBanNhap(Long userId, Long quizId, String duLieu) {
-        QuizDraft banNhap = quizDraftRepo.findByUserIdAndQuizId(userId, quizId)
-                .orElseGet(() -> {
-                    QuizDraft moi = new QuizDraft();
-                    User u = new User(); u.setId(userId);
-                    Quiz q = new Quiz(); q.setId(quizId);
-                    moi.setUser(u);
-                    moi.setQuiz(q);
-                    return moi;
+        QuizDraft draft = quizDraftRepo.findByUserIdAndQuizId(userId, quizId)
+                .orElse(new QuizDraft());
+        if (draft.getId() == null) {
+            User user = new User();
+            user.setId(userId);
+            draft.setUser(user);
+
+            Quiz quiz = new Quiz();
+            quiz.setId(quizId);
+            draft.setQuiz(quiz);
+        }
+        draft.setDuLieuNhap(duLieu);
+        quizDraftRepo.save(draft);
+    }
+
+    public List<Map<String, Object>> getLeaderboard() {
+        List<QuizResult> allResults = ketQuaRepo.findAll();
+        Map<Long, Float> userScores = new HashMap<>();
+        Map<Long, String> userNames = new HashMap<>();
+
+        for (QuizResult res : allResults) {
+            if (res.getUser() == null || res.getScore() == null) continue;
+            Long uid = res.getUser().getId();
+            userScores.put(uid, userScores.getOrDefault(uid, 0f) + res.getScore());
+            userNames.put(uid, res.getUser().getUsername() != null ? res.getUser().getUsername() : "Ẩn danh");
+        }
+
+        List<Map<String, Object>> leaderboard = new ArrayList<>();
+        userScores.entrySet().stream()
+                .sorted(Map.Entry.<Long, Float>comparingByValue().reversed())
+                .limit(10)
+                .forEach(e -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("userId", e.getKey());
+                    map.put("username", userNames.get(e.getKey()));
+                    map.put("score", e.getValue());
+                    
+                    String badge = "Học Viên Tiềm Năng";
+                    if (e.getValue() >= 300) badge = "Khách VIP (Vàng)";
+                    else if (e.getValue() >= 200) badge = "Học Viên Xuất Sắc (Bạc)";
+                    else if (e.getValue() >= 100) badge = "Chăm Chỉ (Đồng)";
+                    
+                    map.put("badge", badge);
+                    leaderboard.add(map);
                 });
-        banNhap.setDuLieuNhap(duLieu);
-        quizDraftRepo.save(banNhap);
+
+        return leaderboard;
     }
 
     public String layBanNhap(Long userId, Long quizId) {

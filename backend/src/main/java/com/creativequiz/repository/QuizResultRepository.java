@@ -7,4 +7,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface QuizResultRepository extends JpaRepository<QuizResult, Long> {
     java.util.List<QuizResult> findByUserId(Long userId);
+    long countByUserId(Long userId);
+    long countByScoreGreaterThanEqual(int score);
+    long count();
 }

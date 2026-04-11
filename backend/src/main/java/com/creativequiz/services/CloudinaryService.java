@@ -15,9 +15,13 @@ public class CloudinaryService {
     @Autowired
     private Cloudinary cloudinary;
 
-    public String uploadVideo(MultipartFile file) throws IOException {
+    public String upload(MultipartFile file) throws IOException {
         Map uploadResult = cloudinary.uploader().upload(file.getBytes(),
                 ObjectUtils.asMap("resource_type", "auto"));
         return uploadResult.get("url").toString();
+    }
+
+    public String uploadVideo(MultipartFile file) throws IOException {
+        return upload(file);
     }
 }

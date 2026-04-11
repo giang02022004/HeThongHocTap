@@ -113,4 +113,8 @@ public class ProgressController {
             return ResponseEntity.badRequest().body("Dữ liệu bản nháp không hợp lệ!");
         }
     }
+    @GetMapping("/leaderboard")
+    public ResponseEntity<?> layBangXepHang() {
+        return ResponseEntity.ok(progressService.getLeaderboard());
+    }
 }

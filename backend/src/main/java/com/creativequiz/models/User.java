@@ -38,6 +38,9 @@ public class User {
     @Column(name = "trang_thai")
     private String status = "hoat_dong";
 
+    @Column(name = "avatar", columnDefinition = "TEXT")
+    private String avatar;
+
     @Column(name = "ngay_tao", insertable = false, updatable = false)
     private Timestamp createdAt;
 

@@ -19,8 +19,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 
-@CrossOrigin(origins = "*", maxAge = 3600)
+@CrossOrigin(origins = "http://localhost:5173", maxAge = 3600, allowCredentials = "true")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -43,18 +45,29 @@ public class AuthController {
         new UsernamePasswordAuthenticationToken(yeuCauDangNhap.getUsername(), yeuCauDangNhap.getPassword()));
 
     SecurityContextHolder.getContext().setAuthentication(xacThuc);
-    String maJwt = jwtUtils.generateJwtToken(xacThuc);
     
     UserDetailsImpl thongTinNguoiDung = (UserDetailsImpl) xacThuc.getPrincipal();    
+    ResponseCookie maJwtCookie = jwtUtils.generateJwtCookie(thongTinNguoiDung);
+
     List<String> danhSachQuyen = thongTinNguoiDung.getAuthorities().stream()
         .map(quyen -> quyen.getAuthority())
         .collect(Collectors.toList());
 
-    return ResponseEntity.ok(new JwtResponse(maJwt, 
+    return ResponseEntity.ok()
+        .header(HttpHeaders.SET_COOKIE, maJwtCookie.toString())
+        .body(new JwtResponse(maJwtCookie.getValue(), 
                          thongTinNguoiDung.getId(), 
                          thongTinNguoiDung.getUsername(), 
                          thongTinNguoiDung.getEmail(), 
                          danhSachQuyen));
+  }
+
+  @PostMapping("/signout")
+  public ResponseEntity<?> dangXuat() {
+    ResponseCookie cookie = jwtUtils.getCleanJwtCookie();
+    return ResponseEntity.ok()
+        .header(HttpHeaders.SET_COOKIE, cookie.toString())
+        .body(new MessageResponse("Bạn đã đăng xuất!"));
   }
 
   @PostMapping("/signup")

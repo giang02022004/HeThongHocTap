@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { 
   MessageSquare, 
   X, 
@@ -19,6 +19,7 @@ const AIChatBot = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
+  const dragControls = useDragControls();
 
   // Suggested questions
   const suggestions = [
@@ -92,14 +93,18 @@ const AIChatBot = () => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] font-sans">
+    <>
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            drag
+            dragControls={dragControls}
+            dragListener={false}
+            dragMomentum={false}
             initial={{ opacity: 0, scale: 0.9, y: 40, filter: 'blur(10px)' }}
             animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, scale: 0.9, y: 40, filter: 'blur(10px)' }}
-            className="mb-4 sm:mb-6 w-[calc(100vw-32px)] sm:w-[380px] h-[calc(100vh-120px)] sm:h-[600px] sm:max-h-[80vh] bg-white/95 backdrop-blur-3xl rounded-[32px] sm:rounded-[36px] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col border border-white/50"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] font-sans w-[calc(100vw-32px)] sm:w-[380px] h-[calc(100vh-120px)] sm:h-[600px] sm:max-h-[80vh] bg-white/95 backdrop-blur-3xl rounded-[32px] sm:rounded-[36px] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col border border-white/50 origin-bottom-right"
           >
             {/* Mesh Gradient Background Decor */}
             <div className="absolute inset-0 -z-10 overflow-hidden opacity-30 pointer-events-none">
@@ -108,8 +113,15 @@ const AIChatBot = () => {
             </div>
 
             {/* Premium Header */}
-            <div className="bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-700 p-5 sm:p-6 text-white relative">
-              <div className="flex items-center justify-between relative z-10">
+            <div 
+              className="bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-700 p-5 sm:p-6 text-white relative cursor-grab active:cursor-grabbing touch-none select-none"
+              onPointerDown={(e) => {
+                // Ignore minimizing button clicks
+                if (e.target.closest('button')) return;
+                dragControls.start(e);
+              }}
+            >
+              <div className="flex items-center justify-between relative z-10 pointer-events-none">
                 <div className="flex items-center gap-3 sm:gap-4">
                   <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-2xl backdrop-blur-xl flex items-center justify-center relative border border-white/30 shadow-inner">
                       <Sparkles size={24} className="text-yellow-300 animate-pulse sm:scale-125" />
@@ -122,7 +134,7 @@ const AIChatBot = () => {
                 </div>
                 <button 
                   onClick={() => setIsOpen(false)}
-                  className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-all active:scale-90"
+                  className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-all active:scale-90 pointer-events-auto"
                 >
                   <Minimize2 size={20} />
                 </button>
@@ -229,41 +241,24 @@ const AIChatBot = () => {
         )}
       </AnimatePresence>
 
-      {/* Stunning Toggle Button */}
-      <motion.button
-        whileHover={{ scale: 1.1, rotate: 5 }}
-        whileTap={{ scale: 0.9 }}
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-16 h-16 sm:w-20 sm:h-20 rounded-[24px] sm:rounded-[28px] flex items-center justify-center shadow-[0_12px_40px_-8px_rgba(0,80,179,0.3)] transition-all duration-700 relative overflow-hidden ${
-          isOpen ? 'bg-white text-[#ff4d4f] border-2 border-gray-50' : 'bg-gradient-to-tr from-indigo-600 via-blue-600 to-violet-700 text-white'
-        }`}
-      >
-        <AnimatePresence mode="wait">
-          {isOpen ? (
-            <motion.div key="close" initial={{ opacity: 0, rotate: -90 }} animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0, rotate: 90 }}>
-               <X size={32} />
-            </motion.div>
-          ) : (
-            <motion.div key="open" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.5 }}>
-               <MessageSquare size={32} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        
-        {/* Glow effect for closed state */}
+      {/* Minimal shadcn-like Toggle Button */}
+      <AnimatePresence>
         {!isOpen && (
-           <>
-              <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-white/20 to-transparent pointer-events-none" />
-              <div className="absolute -top-1 -right-1">
-                <span className="relative flex h-5 w-5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-5 w-5 bg-yellow-500 border-2 border-white shadow-md"></span>
-                </span>
-              </div>
-           </>
+          <motion.button
+            key="chat-toggle"
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.5 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setIsOpen(true)}
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          >
+             <Bot size={26} />
+          </motion.button>
         )}
-      </motion.button>
-    </div>
+      </AnimatePresence>
+    </>
   );
 };
 

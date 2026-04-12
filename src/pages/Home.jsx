@@ -218,8 +218,8 @@ const Home = () => {
                     <Settings size={16} className="text-[#8c8c8c]" /> Trang quản trị
                   </button>
                 )}
-                <button onClick={logout} className="w-full text-left px-4 py-2 text-[#262626] hover:bg-[#f5f5f5] text-[14px] flex items-center gap-2">
-                  <LogOut size={16} className="text-[#8c8c8c]" /> Đăng xuất
+                <button onClick={logout} className="w-full text-left px-4 py-2 text-[#262626] text-red-500 hover:bg-[#f5f5f5] text-[14px] flex items-center gap-2">
+                  <LogOut size={16} className="text-[#8c8c8c] text-red-500" /> Đăng xuất
                 </button>
               </div>
             )}

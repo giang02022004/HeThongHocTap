@@ -1,0 +1,122 @@
+{
+  "hash": "925eb1b1",
+  "configHash": "62e9b3fc",
+  "lockfileHash": "26b19c24",
+  "browserHash": "e684a640",
+  "optimized": {
+    "axios": {
+      "src": "../../node_modules/axios/index.js",
+      "file": "axios.js",
+      "fileHash": "711f7a9e",
+      "needsInterop": false
+    },
+    "framer-motion": {
+      "src": "../../node_modules/framer-motion/dist/es/index.mjs",
+      "file": "framer-motion.js",
+      "fileHash": "91303e68",
+      "needsInterop": false
+    },
+    "lucide-react": {
+      "src": "../../node_modules/lucide-react/dist/esm/lucide-react.js",
+      "file": "lucide-react.js",
+      "fileHash": "c2676f1e",
+      "needsInterop": false
+    },
+    "react-dom/client": {
+      "src": "../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "64e35397",
+      "needsInterop": true
+    },
+    "react-player": {
+      "src": "../../node_modules/react-player/dist/index.js",
+      "file": "react-player.js",
+      "fileHash": "2590b910",
+      "needsInterop": false
+    },
+    "react-router-dom": {
+      "src": "../../node_modules/react-router-dom/dist/index.mjs",
+      "file": "react-router-dom.js",
+      "fileHash": "fecfa1eb",
+      "needsInterop": false
+    },
+    "react": {
+      "src": "../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "ef8121a1",
+      "needsInterop": true
+    },
+    "react/jsx-dev-runtime": {
+      "src": "../../node_modules/react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "515f6bfd",
+      "needsInterop": true
+    }
+  },
+  "chunks": {
+    "Preview-BxmvbkPt": {
+      "file": "Preview-BxmvbkPt.js",
+      "isDynamicEntry": true
+    },
+    "chunk-BoAXSpZd": {
+      "file": "chunk-BoAXSpZd.js",
+      "isDynamicEntry": false
+    },
+    "dash.all.min-CQPbU9vs": {
+      "file": "dash.all.min-CQPbU9vs.js",
+      "isDynamicEntry": true
+    },
+    "dist-3MbFtkxJ": {
+      "file": "dist-3MbFtkxJ.js",
+      "isDynamicEntry": true
+    },
+    "dist-De8mU-qE": {
+      "file": "dist-De8mU-qE.js",
+      "isDynamicEntry": false
+    },
+    "dist-aEENv_V1": {
+      "file": "dist-aEENv_V1.js",
+      "isDynamicEntry": false
+    },
+    "hls-BO1EQNJM": {
+      "file": "hls-BO1EQNJM.js",
+      "isDynamicEntry": false
+    },
+    "react--juG4wNL": {
+      "file": "react--juG4wNL.js",
+      "isDynamicEntry": true
+    },
+    "react-0PZ3OJpc": {
+      "file": "react-0PZ3OJpc.js",
+      "isDynamicEntry": true
+    },
+    "react-BDE2On3z": {
+      "file": "react-BDE2On3z.js",
+      "isDynamicEntry": true
+    },
+    "react-Bg7UzVlP": {
+      "file": "react-Bg7UzVlP.js",
+      "isDynamicEntry": true
+    },
+    "react-BgMEerOh": {
+      "file": "react-BgMEerOh.js",
+      "isDynamicEntry": true
+    },
+    "react-Cd0pgYvf": {
+      "file": "react-Cd0pgYvf.js",
+      "isDynamicEntry": true
+    },
+    "react-CpVoojWv": {
+      "file": "react-CpVoojWv.js",
+      "isDynamicEntry": true
+    },
+    "react-DBvu2yB8": {
+      "file": "react-DBvu2yB8.js",
+      "isDynamicEntry": true
+    },
+    "react-dom-1BZaRNvX": {
+      "file": "react-dom-1BZaRNvX.js",
+      "isDynamicEntry": false
+    }
+  }
+}

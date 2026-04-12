@@ -506,11 +506,22 @@ const QuizSession = () => {
               {activeMediaTab === 'video' && (
                 <div className="w-full aspect-[16/9] bg-[#111] relative shadow-md rounded-md overflow-hidden">
                   {videoUrl ? (
-                    <ReactPlayer 
-                      url={videoUrl} 
-                      controls width="100%" height="100%"
-                      onEnded={() => currentLessonId && danhDauHoanThanh(currentLessonId)}
-                    />
+                    <div className="flex flex-col h-full w-full">
+                      <video 
+                        key={videoUrl}
+                        controls 
+                        className="w-full h-full object-contain bg-black"
+                        onEnded={() => currentLessonId && danhDauHoanThanh(currentLessonId)}
+                      >
+                        <source src={videoUrl} type="video/mp4" />
+                        Trình duyệt của bạn không hỗ trợ phát video.
+                      </video>
+                      {videoUrl && (
+                        <div className="text-[10px] text-gray-400 mt-2 text-center break-all px-4 font-mono">
+                          Video Source: <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="hover:text-[#0050b3] underline">{videoUrl}</a>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/50 bg-gray-900">
                       <PlayCircle size={56} />

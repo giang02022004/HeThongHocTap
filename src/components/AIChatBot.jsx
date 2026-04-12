@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Minimize2
 } from 'lucide-react';
+import { useMatch } from 'react-router-dom';
 import api from '../api/axios';
 
 const AIChatBot = () => {
@@ -19,6 +20,10 @@ const AIChatBot = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
+
+  // Tự động lấy lessonId từ URL (dạng /quiz/:id)
+  const match = useMatch('/quiz/:id');
+  const currentLessonId = match?.params?.id;
 
   // Suggested questions
   const suggestions = [
@@ -77,7 +82,8 @@ const AIChatBot = () => {
 
     try {
       const res = await api.post('/ai/chat', { 
-        message: textToSend
+        message: textToSend,
+        lessonId: currentLessonId // Gửi kèm Lesson ID để AI biết đang học bài nào
       });
       
       setMessages(prev => [...prev, { role: 'assistant', content: res.data.response }]);

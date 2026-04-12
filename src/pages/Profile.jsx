@@ -111,12 +111,18 @@ const Profile = () => {
     const handleUpdateProfile = async () => {
         setSaving(true);
         try {
-            await api.put('/user/me', formData);
+            const res = await api.put('/user/me', formData);
+            const updatedUser = res.data.user;
+            setProfile(updatedUser);
+            updateUser(updatedUser);
             setActiveModal(null);
-            fetchProfile();
+            alert('Cập nhật thông tin thành công!');
         } catch (err) {
             console.error('Failed to update profile', err);
-            alert('Có lỗi xảy ra khi cập nhật thông tin!');
+            const errorMsg = typeof err.response?.data === 'string' 
+                ? err.response.data 
+                : (err.response?.data?.message || 'Có lỗi xảy ra khi cập nhật thông tin!');
+            alert(errorMsg);
         } finally {
             setSaving(false);
         }

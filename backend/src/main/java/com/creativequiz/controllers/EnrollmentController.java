@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import java.util.Optional;
 
-@CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/api/enrollments")
 public class EnrollmentController {
@@ -30,16 +29,15 @@ public class EnrollmentController {
     private UserRepository userRepository;
 
     @PostMapping("/register/{courseId}")
-    public ResponseEntity<?> registerCourse(
-            @PathVariable Long courseId,
-            @AuthenticationPrincipal UserDetailsImpl currentUser) {
-
-        if (currentUser == null) {
+    public ResponseEntity<?> registerCourse(@PathVariable Long courseId) {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        
+        if (currentUserId == null) {
             return ResponseEntity.status(401).body("Chưa đăng nhập!");
         }
 
         // Check if already enrolled
-        if (enrollmentRepository.existsByUserIdAndCourseId(currentUser.getId(), courseId)) {
+        if (enrollmentRepository.existsByUserIdAndCourseId(currentUserId, courseId)) {
             return ResponseEntity.badRequest().body(Map.of("thongBao", "Bạn đã đăng ký khóa học này rồi!"));
         }
 
@@ -48,7 +46,7 @@ public class EnrollmentController {
             return ResponseEntity.notFound().build();
         }
 
-        Optional<User> userOpt = userRepository.findById(currentUser.getId());
+        Optional<User> userOpt = userRepository.findById(currentUserId);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body("Người dùng không tồn tại!");
         }

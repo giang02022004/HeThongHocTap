@@ -212,6 +212,14 @@ const QuizSession = () => {
     }
   };
 
+  const logActivity = async (type, targetId, details) => {
+    try {
+      await api.post('/progress/activity', { type, targetId, details });
+    } catch (err) {
+      console.error('Failed to log activity:', err);
+    }
+  };
+
   const handleOptionToggle = (questionId, optionId, isMultiple) => {
     if (finished) return;
     setAnswers(prev => {
@@ -432,7 +440,12 @@ const QuizSession = () => {
                     return (
                       <div 
                         key={lesson.id}
-                        onClick={() => !isLocked && setCurrentLessonId(lesson.id)}
+                        onClick={() => {
+                          if (!isLocked) {
+                            setCurrentLessonId(lesson.id);
+                            logActivity('CLICK_LESSON', lesson.id, `Xem bài học: ${lesson.title}`);
+                          }
+                        }}
                         className={`pl-10 pr-4 py-2.5 transition-colors border-l-2 ${
                            isLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
                         } ${
@@ -511,6 +524,7 @@ const QuizSession = () => {
                         key={videoUrl}
                         controls 
                         className="w-full h-full object-contain bg-black"
+                        onPlay={() => currentLesson && logActivity('WATCH_VIDEO', currentLesson.videos?.[0]?.id || currentLesson.id, `Xem video: ${currentLesson.title}`)}
                         onEnded={() => currentLessonId && danhDauHoanThanh(currentLessonId)}
                       >
                         <source src={videoUrl} type="video/mp4" />
@@ -646,14 +660,20 @@ const QuizSession = () => {
                 })}
 
                 {!finished && (
-                  <div className="text-center pt-4 pb-10">
+                  <div className="text-center pt-8 pb-16">
                     {isLastLesson ? (
-                      <button 
-                        onClick={handleSubmit}
-                        className="bg-[#0050b3] hover:bg-[#003a8c] text-white font-bold py-3 px-10 rounded-xl shadow-lg transition-colors flex items-center gap-2 mx-auto"
-                      >
-                        Kết thúc & Nộp bài
-                      </button>
+                      <div className="flex flex-col items-center gap-4">
+                        <div className="bg-blue-50 border border-blue-100 p-4 rounded-2xl mb-2 max-w-[500px]">
+                           <p className="text-[#0050b3] font-bold text-[15px] mb-1">🏁 Bạn đã đi đến câu hỏi cuối cùng!</p>
+                           <p className="text-[#64748b] text-[13px]">Hãy kiểm tra kỹ các câu trả lời trước khi nhấn nộp bài để kết thúc lộ trình học này.</p>
+                        </div>
+                        <button 
+                          onClick={handleSubmit}
+                          className="bg-[#1a73e8] hover:bg-[#1557b0] text-white font-black py-4 px-12 rounded-2xl shadow-xl shadow-blue-500/25 transition-all hover:scale-105 active:scale-95 flex items-center gap-3 mx-auto text-[16px] uppercase tracking-wider"
+                        >
+                          <CheckCircle2 size={24} /> XÁC NHẬN NỘP BÀI
+                        </button>
+                      </div>
                     ) : isCurrentLessonAnswered ? (
                       <div className="flex flex-col items-center gap-4">
                         <div className="bg-[#f6ffed] border border-[#b7eb8f] p-4 rounded-xl inline-block w-full max-w-[500px]">

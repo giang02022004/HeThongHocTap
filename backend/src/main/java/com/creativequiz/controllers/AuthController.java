@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 
-@CrossOrigin(origins = "http://localhost:5173", maxAge = 3600, allowCredentials = "true")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -59,7 +58,11 @@ public class AuthController {
                          thongTinNguoiDung.getId(), 
                          thongTinNguoiDung.getUsername(), 
                          thongTinNguoiDung.getEmail(), 
-                         danhSachQuyen));
+                         danhSachQuyen,
+                         thongTinNguoiDung.getJob(),
+                         thongTinNguoiDung.getGoals(),
+                         thongTinNguoiDung.getLearningStyle(),
+                         thongTinNguoiDung.getBehaviorSummary()));
   }
 
   @PostMapping("/signout")

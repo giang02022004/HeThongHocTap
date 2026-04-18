@@ -29,6 +29,16 @@ public class ProgressService {
     @Autowired
     private QuizDraftRepository quizDraftRepo;
 
+    @Autowired
+    private UserActivityRepository activityRepo;
+
+    public void logActivity(Long userId, String type, Long targetId, String details) {
+        userRepository.findById(userId).ifPresent(user -> {
+            UserActivity activity = new UserActivity(user, type, targetId, details);
+            activityRepo.save(activity);
+        });
+    }
+
     public List<EnrollmentProgressDTO> getMyEnrollmentsProgress(Long userId) {
         List<Enrollment> dsDangKy = dangKyRepo.findByUserId(userId);
         List<LearningProgress> dsTienDo = tienDoRepo.findByUserId(userId);
@@ -82,6 +92,29 @@ public class ProgressService {
         return ketQua;
     }
 
+    public String getPerformanceSummary(Long userId) {
+        List<EnrollmentProgressDTO> progress = getMyEnrollmentsProgress(userId);
+        StringBuilder summary = new StringBuilder("Ngữ cảnh học tập hiện tại: ");
+        
+        boolean hasData = false;
+        for (EnrollmentProgressDTO p : progress) {
+            if (p.getMaxScore() != null && p.getMaxScore() < 80) {
+                summary.append("- Đã thi khóa '").append(p.getCourseTitle())
+                       .append("' nhưng điểm còn thấp (").append(p.getMaxScore()).append("/100). ");
+                hasData = true;
+            } else if (p.getProgressPercent() < 100 && p.getProgressPercent() > 0) {
+                summary.append("- Đang học dở khóa '").append(p.getCourseTitle())
+                       .append("' (mới đạt ").append(p.getProgressPercent()).append("%). ");
+                hasData = true;
+            } else if (p.getMaxScore() != null && p.getMaxScore() >= 80) {
+                summary.append("- Đã hoàn thành xuất sắc khóa '").append(p.getCourseTitle()).append("'. ");
+                hasData = true;
+            }
+        }
+        
+        return hasData ? summary.toString() : "Học viên mới, chưa có dữ liệu lịch sử bài thi.";
+    }
+
     public Map<String, Object> getCourseProgressDetail(Long userId, Long courseId) {
         Optional<Course> khoaHocOpt = khoaHocRepo.findById(courseId);
         if (khoaHocOpt.isEmpty()) return null;
@@ -126,6 +159,9 @@ public class ProgressService {
 
         tienDo.setWatchedVideo(true);
         tienDoRepo.save(tienDo);
+        
+        // Log hành vi
+        logActivity(userId, "WATCH_VIDEO", lessonId, "Xem bài học: " + baiHocOpt.get().getTitle());
     }
 
     @Autowired
@@ -180,9 +216,12 @@ public class ProgressService {
         // Xóa bản nháp sau khi đã nộp thành công
         xoaBanNhap(userId, request.getQuizId());
 
-        // Tự động tính toán lại cấp độ người dùng
+        // Tự động tính toán lại cấp độ người dùng (Dựa trên số lượng bài thi)
         recalculateUserLevel(userId);
         
+        // Log hành vi
+        logActivity(userId, "SUBMIT_QUIZ", request.getQuizId(), "Nộp bài Quiz. Điểm: " + request.getScore());
+
         return savedResult;
     }
 

@@ -2,134 +2,197 @@ package com.creativequiz.controllers;
 
 import com.creativequiz.models.AiChatMessage;
 import com.creativequiz.models.Lesson;
+import com.creativequiz.models.Course;
 import com.creativequiz.models.User;
+import com.creativequiz.dto.CourseSummaryDTO;
 import com.creativequiz.repository.AiChatMessageRepository;
 import com.creativequiz.repository.LessonRepository;
 import com.creativequiz.repository.UserRepository;
-import com.creativequiz.security.services.UserDetailsImpl;
-import com.creativequiz.services.OllamaService;
+import com.creativequiz.services.AIServiceClient;
 import com.creativequiz.services.AiService;
+import com.creativequiz.services.CourseService;
+import com.creativequiz.security.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.sql.Timestamp;
 import java.util.*;
+import java.util.stream.Collectors;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/api/ai")
+@Transactional
 public class AiController {
 
+    private static final Logger logger = LoggerFactory.getLogger(AiController.class);
+
     @Autowired
-    private OllamaService ollamaService;
+    private AIServiceClient aiClient;
+
+    @Autowired
+    private AiService aiService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private CourseService courseService;
 
     @Autowired
     private LessonRepository lessonRepository;
 
     @Autowired
-    private AiChatMessageRepository aiChatRepo;
+    private AiChatMessageRepository chatMessageRepository;
 
     @Autowired
-    private UserRepository userRepository;
+    private com.creativequiz.services.ProgressService progressService;
 
-    private static final int MEMORY_DAYS = 10;
-    private static final int HISTORY_LIMIT = 10;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @GetMapping("/roadmap")
+    public ResponseEntity<?> getMyRoadmap() {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+
+        Optional<User> userOpt = userRepository.findById(currentUserId);
+        if (userOpt.isEmpty()) return ResponseEntity.notFound().build();
+        User user = userOpt.get();
+
+        // 1. Kiểm tra cache trong DB
+        if (user.getAiRoadmap() != null && !user.getAiRoadmap().isEmpty()) {
+            try {
+                Map<String, Object> cachedRoadmap = objectMapper.readValue(user.getAiRoadmap(), new TypeReference<Map<String, Object>>() {});
+                return ResponseEntity.ok(cachedRoadmap);
+            } catch (Exception e) {
+                // Nếu parse lỗi, tiếp tục gọi AI mới
+            }
+        }
+
+        // 2. Nếu chưa có hoặc lỗi, gọi AI mới
+        return generateAndSaveRoadmap(user);
+    }
+
+    @PostMapping("/roadmap/refresh")
+    public ResponseEntity<?> refreshRoadmap() {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+
+        Optional<User> userOpt = userRepository.findById(currentUserId);
+        if (userOpt.isEmpty()) return ResponseEntity.notFound().build();
+        User user = userOpt.get();
+
+        return generateAndSaveRoadmap(user);
+    }
+
+    private ResponseEntity<?> generateAndSaveRoadmap(User user) {
+        try {
+            List<Course> physicalCourses = courseService.getAllActiveCourses();
+            List<CourseSummaryDTO> courses = physicalCourses.stream()
+                .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
+                .collect(Collectors.toList());
+                
+            String performanceSummary = progressService.getPerformanceSummary(user.getId());
+            Map<String, Object> roadmap = aiClient.getRoadmap(user, courses, performanceSummary);
+            
+            if (roadmap != null && !roadmap.containsKey("error")) {
+                logger.info("Saving new AI roadmap for user ID: {}", user.getId());
+                user.setAiRoadmap(objectMapper.writeValueAsString(roadmap));
+                userRepository.save(user);
+                logger.info("Successfully saved roadmap for user ID: {}", user.getId());
+            } else {
+                logger.warn("AI service returned error or null for user ID: {}", user.getId());
+            }
+            
+            return ResponseEntity.ok(roadmap);
+        } catch (Exception e) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("error", "Lỗi khi tạo lộ trình: " + e.getMessage());
+            return ResponseEntity.internalServerError().body(error);
+        }
+    }
+
+    @GetMapping("/recommendations")
+    public ResponseEntity<?> getRecommendations() {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+
+        Optional<User> user = userRepository.findById(currentUserId);
+        if (user.isEmpty()) return ResponseEntity.notFound().build();
+        
+        List<Course> physicalCourses = courseService.getAllActiveCourses();
+        List<CourseSummaryDTO> courses = physicalCourses.stream()
+            .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
+            .collect(Collectors.toList());
+            
+        String performanceSummary = progressService.getPerformanceSummary(currentUserId);
+        return ResponseEntity.ok(aiClient.getRecommendations(user.get(), courses, performanceSummary));
+    }
 
     @GetMapping("/history")
-    public ResponseEntity<?> getHistory(@AuthenticationPrincipal UserDetailsImpl currentUser) {
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> getChatHistory() {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
-        Timestamp startDate = new Timestamp(System.currentTimeMillis() - (MEMORY_DAYS * 24L * 60 * 60 * 1000));
-        List<AiChatMessage> history = aiChatRepo.findByUserIdAndCreatedAtAfterOrderByCreatedAtAsc(currentUser.getId(), startDate);
+        List<AiChatMessage> history = chatMessageRepository.findByUserIdOrderByCreatedAtAsc(currentUserId);
         
-        return ResponseEntity.ok(history);
+        List<Map<String, String>> response = history.stream().map(msg -> {
+            Map<String, String> m = new HashMap<>();
+            m.put("role", msg.getRole());
+            m.put("content", msg.getContent());
+            return m;
+        }).collect(Collectors.toList());
+
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/chat")
-    public ResponseEntity<?> chat(
-            @RequestBody Map<String, Object> request,
-            @AuthenticationPrincipal UserDetailsImpl currentUser) {
-        
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> chat(@RequestBody Map<String, Object> payload) {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
-        String messageContent = (String) request.get("message");
-        Object lessonIdObj = request.get("lessonId");
+        Optional<User> userOpt = userRepository.findById(currentUserId);
+        if (userOpt.isEmpty()) return ResponseEntity.notFound().build();
+        User user = userOpt.get();
 
-        if (messageContent == null || messageContent.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Message cannot be empty"));
-        }
-
-        // 1. Tìm User thực tế từ DB
-        User user = userRepository.findById(currentUser.getId()).orElse(null);
-        if (user == null) return ResponseEntity.status(404).body("Không tìm thấy người dùng!");
-
-        // 3. Lấy ngữ cảnh bài học (nếu có)
-        String context = "";
+        String message = (String) payload.get("message");
+        Object lessonIdObj = payload.get("lessonId");
+        Long lessonId = null;
         if (lessonIdObj != null) {
             try {
-                Long lessonId = Long.valueOf(lessonIdObj.toString());
-                Optional<Lesson> lesson = lessonRepository.findById(lessonId);
-                if (lesson.isPresent()) {
-                    context = "Nội dung bài học [" + lesson.get().getTitle() + "]: " + lesson.get().getContent();
-                }
+                lessonId = Long.valueOf(lessonIdObj.toString());
             } catch (Exception e) {}
         }
 
-        // 4. Lấy lịch sử chat trong 10 ngày gần nhất (giới hạn 10 tin gần đây nhất làm bộ nhớ)
-        Timestamp startDate = new Timestamp(System.currentTimeMillis() - (MEMORY_DAYS * 24L * 60 * 60 * 1000));
-        List<AiChatMessage> recentHistory = aiChatRepo.findRecentMessagesWithLimit(currentUser.getId(), startDate, HISTORY_LIMIT);
-        
-        // KIỂM TRA TRÙNG LẶP (Deduplication):
-        // Chuẩn hóa tin nhắn để so sánh chính xác hơn
-        String normalizedInput = messageContent.trim().replaceAll("\\s+", " ");
-        
-        if (!recentHistory.isEmpty()) {
-            // Thử tìm tin nhắn cuối cùng của User trong history
-            AiChatMessage lastUserMsg = null;
-            AiChatMessage lastAiMsg = null;
-            
-            for (int i = 0; i < recentHistory.size(); i++) {
-                AiChatMessage msg = recentHistory.get(i);
-                if (msg.getRole().equals("user") && lastUserMsg == null) {
-                    lastUserMsg = msg;
-                    // AI message đi kèm thường sẽ nằm ngay trước User message trong danh sách DESC (index i-1)
-                    if (i > 0 && recentHistory.get(i-1).getRole().equals("assistant")) {
-                        lastAiMsg = recentHistory.get(i-1);
-                    }
-                    break;
-                }
-            }
+        // 1. Lưu tin nhắn của User
+        AiChatMessage userMsg = new AiChatMessage(user, "user", message);
+        chatMessageRepository.save(userMsg);
 
-            if (lastUserMsg != null && lastAiMsg != null) {
-                String lastContent = lastUserMsg.getContent().trim().replaceAll("\\s+", " ");
-                if (lastContent.equalsIgnoreCase(normalizedInput)) {
-                    return ResponseEntity.ok(Map.of("response", lastAiMsg.getContent()));
-                }
+        // 2. Lấy 10 tin nhắn gần nhất làm ngữ cảnh
+        Timestamp oneDayAgo = new Timestamp(System.currentTimeMillis() - 24 * 60 * 60 * 1000);
+        List<AiChatMessage> contextHistory = chatMessageRepository.findRecentMessagesWithLimit(currentUserId, oneDayAgo, 10);
+        contextHistory.sort(Comparator.comparing(AiChatMessage::getCreatedAt));
+
+        // 3. Lấy ngữ cảnh bài học
+        String lessonContext = "";
+        if (lessonId != null) {
+            Optional<Lesson> lesson = lessonRepository.findById(lessonId);
+            if (lesson.isPresent()) {
+                lessonContext = "Bài học: " + lesson.get().getTitle() + "\nNội dung: " + lesson.get().getContent();
             }
         }
 
-        // Cần đảo ngược danh sách vì query lấy ORDER BY DESC cho history context
-        List<AiChatMessage> historyForAI = new ArrayList<>(recentHistory);
-        Collections.reverse(historyForAI);
+        // 4. Gọi AI Service
+        String aiResponse = aiService.chatWithContextAndHistory(message, contextHistory, lessonContext);
 
-        // 5. Gọi AI
-        String aiResponse;
-        if (ollamaService.isRunning()) {
-            aiResponse = ollamaService.chatWithContextAndHistory(messageContent, historyForAI, context);
-        } else {
-            // Fallback sang Gemini nếu Ollama không chạy
-            aiResponse = aiService.chatWithContextAndHistory(messageContent, historyForAI, context);
-        }
-
-        // Lưu câu hỏi của User vào DB (đã kiểm tra trùng lặp ở trên)
-        AiChatMessage userMsg = new AiChatMessage(user, "user", messageContent);
-        aiChatRepo.save(userMsg);
-
-        // 6. Lưu câu trả lời của AI vào DB
+        // 5. Lưu phản hồi của AI
         AiChatMessage assistantMsg = new AiChatMessage(user, "assistant", aiResponse);
-        aiChatRepo.save(assistantMsg);
+        chatMessageRepository.save(assistantMsg);
 
         return ResponseEntity.ok(Map.of("response", aiResponse));
     }

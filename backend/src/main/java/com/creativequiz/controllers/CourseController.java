@@ -12,7 +12,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.List;
 import java.util.Map;
 
-@CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/api/courses")
 public class CourseController {
@@ -26,10 +25,11 @@ public class CourseController {
     }
 
     @GetMapping("/recommendations")
-    public ResponseEntity<?> layGoiYKhoaHoc(@AuthenticationPrincipal UserDetailsImpl currentUser) {
-        if (currentUser == null) return ResponseEntity.ok(List.of());
+    public ResponseEntity<?> layGoiYKhoaHoc() {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.ok(java.util.List.of());
         
-        List<Map<String, Object>> recommendations = courseService.getAiRecommendedCourses(currentUser.getId());
+        java.util.List<java.util.Map<String, Object>> recommendations = courseService.getAiRecommendedCourses(currentUserId);
         return ResponseEntity.ok(recommendations);
     }
     
@@ -37,9 +37,10 @@ public class CourseController {
      * Endpoint phụ để tạo dữ liệu mẫu cho User để test gợi ý
      */
     @PostMapping("/test-profile")
-    public ResponseEntity<?> snapTestData(@AuthenticationPrincipal UserDetailsImpl currentUser) {
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
-        courseService.updateProfileForTesting(currentUser.getId());
+    public ResponseEntity<?> snapTestData() {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+        courseService.updateProfileForTesting(currentUserId);
         return ResponseEntity.ok("Đã cập nhật Profile mẫu cho bạn! Hãy tải lại Dashboard để xem gợi ý AI.");
     }
 

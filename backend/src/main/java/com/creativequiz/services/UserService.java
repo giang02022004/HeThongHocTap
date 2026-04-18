@@ -35,6 +35,9 @@ public class UserService {
 
         if (profileData.getInterests() != null) user.setInterests(profileData.getInterests());
         if (profileData.getSkills() != null) user.setSkills(profileData.getSkills());
+        if (profileData.getJob() != null) user.setJob(profileData.getJob());
+        if (profileData.getGoals() != null) user.setGoals(profileData.getGoals());
+        if (profileData.getLevel() != null) user.setLevel(profileData.getLevel());
 
         return userRepository.save(user);
     }

@@ -20,25 +20,43 @@ public class UserDetailsImpl implements UserDetails {
   @JsonIgnore
   private String password;
 
+  private String job;
+  private String goals;
+  private String learningStyle;
+  private String behaviorSummary;
+
   private Collection<? extends GrantedAuthority> authorities;
 
   public UserDetailsImpl(Long id, String username, String email, String password,
+      String job, String goals, String learningStyle, String behaviorSummary,
       Collection<? extends GrantedAuthority> authorities) {
     this.id = id;
     this.username = username;
     this.email = email;
     this.password = password;
+    this.job = job;
+    this.goals = goals;
+    this.learningStyle = learningStyle;
+    this.behaviorSummary = behaviorSummary;
     this.authorities = authorities;
   }
 
   public static UserDetailsImpl build(User user) {
-    List<GrantedAuthority> authorities = java.util.Collections.singletonList(new SimpleGrantedAuthority(user.getRole() != null ? user.getRole() : "ROLE_USER"));
+    String roleName = user.getRole() != null ? user.getRole() : "USER";
+    if (!roleName.startsWith("ROLE_")) {
+        roleName = "ROLE_" + roleName;
+    }
+    List<GrantedAuthority> authorities = java.util.Collections.singletonList(new SimpleGrantedAuthority(roleName));
 
     return new UserDetailsImpl(
         user.getId(), 
         user.getUsername(), 
         user.getEmail(),
         user.getPassword(), 
+        user.getJob(),
+        user.getGoals(),
+        user.getLearningStyle(),
+        user.getBehaviorSummary(),
         authorities);
   }
 
@@ -63,6 +81,22 @@ public class UserDetailsImpl implements UserDetails {
   @Override
   public String getUsername() {
     return username;
+  }
+
+  public String getJob() {
+    return job;
+  }
+
+  public String getGoals() {
+    return goals;
+  }
+
+  public String getLearningStyle() {
+    return learningStyle;
+  }
+
+  public String getBehaviorSummary() {
+    return behaviorSummary;
   }
 
   @Override

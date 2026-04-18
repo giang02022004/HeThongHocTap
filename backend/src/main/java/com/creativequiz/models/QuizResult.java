@@ -3,6 +3,7 @@ package com.creativequiz.models;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 import java.sql.Timestamp;
 
@@ -10,6 +11,7 @@ import java.sql.Timestamp;
 @Table(name = "ket_qua")
 @Data
 @NoArgsConstructor
+@ToString(exclude = {"user", "quiz"})
 public class QuizResult {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

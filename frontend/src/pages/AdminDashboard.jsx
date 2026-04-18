@@ -4,72 +4,127 @@ import {
   Trash2, Edit, Plus, Users, BookOpen, BarChart3, Settings, 
   Bell, Search, LayoutDashboard, MessageSquare, Check,
   GraduationCap, Award, TrendingUp, X, UploadCloud, Video,
-  CheckCircle2, Loader2, AlertCircle, ArrowLeft, FileText, Image, Sparkles
+  CheckCircle2, Loader2, AlertCircle, ArrowLeft, FileText, Image, Sparkles,
+  PlayCircle, MoreVertical, ChevronRight, Filter, Calendar
 } from 'lucide-react';
+import { 
+  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb
+} from 'antd';
+
+const { Sider, Header, Content } = Layout; 
 
 const AdminDashboard = () => {
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'courses', 'categories'
-  const [courses, setCourses] = useState([]);
-  const [categories, setCategories] = useState([]);
+  // Navigation & UI States
+  const [activeTab, setActiveTab] = useState('courses'); 
   const [loading, setLoading] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
+  const [percent, setPercent] = useState(0);
+
+  // Data States
+  const [courses, setCourses] = useState([]);
+  const [categories, setCategories] = useState([]); 
   const [stats, setStats] = useState({ totalWorkers: 0, completionRate: '0.0%', totalCertificates: 0, totalCourses: 0 });
 
-  // Category modal state
-  const [isCatModalOpen, setIsCatModalOpen] = useState(false);
-  const [savingCat, setSavingCat] = useState(false);
-  const [isCatEditMode, setIsCatEditMode] = useState(false);
-  const [editingCatId, setEditingCatId] = useState(null);
-  const [catForm, setCatForm] = useState({ name: '', description: '', parentCategoryId: '' });
-
-  // Modal State
+  // Course Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [currentStep, setCurrentStep] = useState(1); // 1: Info, 2: Lessons, 3: Quiz
-  const [savingCourse, setSavingCourse] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [savingCourse, setSavingCourse] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState(null);
-  const [isGeneratingQuestions, setIsGeneratingQuestions] = useState(false);
   const [formData, setFormData] = useState({
-    title: '', description: '', imageUrl: '', category: '', level: 'Cơ bản', lessons: [],
-    cauHois: [] // Danh sách câu hỏi trực tiếp
+    title: '', description: '', imageUrl: '', category: '', level: 'Cơ bản', 
+    lessons: [], quizzes: []
   });
 
+  // Category Modal States (Course Categories - danh_muc)
+  const [isCourseCatModalOpen, setIsCourseCatModalOpen] = useState(false);
+  const [isCourseCatEditMode, setIsCourseCatEditMode] = useState(false);
+  const [editingCourseCatId, setEditingCourseCatId] = useState(null);
+  const [courseCatForm, setCourseCatForm] = useState({ name: '', description: '', parentCategoryId: '', status: 'active' });
+
   useEffect(() => {
-    fetchCourses();
-    fetchCategories();
-    fetchStats();
+    fetchAllData();
   }, []);
+
+  const fetchAllData = async () => {
+    setLoading(true);
+    try {
+      await Promise.all([
+        fetchCourses(),
+        fetchCategories(),
+        fetchStats()
+      ]);
+    } catch (err) {
+      message.error("Lỗi khi tải dữ liệu hệ thống!");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const fetchStats = async () => {
     try {
       const res = await api.get('/dashboard/stats');
       setStats(res.data);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch (err) { console.error(err); }
   };
-
-  useEffect(() => {
-    if (activeTab === 'categories') fetchCategories();
-  }, [activeTab]);
 
   const fetchCategories = async () => {
     try {
-      const res = await api.get('/categories');
+      const res = await api.get('/categories/admin');
       setCategories(res.data);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch (err) { console.error(err); }
   };
 
   const fetchCourses = async () => {
     try {
-      setLoading(true);
       const res = await api.get('/courses');
       setCourses(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleFileUpload = async (e, type, context = 'skill', extraIndex = null) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const uploadData = new FormData();
+    uploadData.append('file', file);
+
+    setIsUploading(true);
+    setPercent(0);
+    setUploadProgress(type === 'image' ? "Đang xử lý hình ảnh..." : "Đang xử lý video...");
+
+    try {
+        const endpoint = type === 'image' ? '/images/upload' : '/videos/upload';
+        
+        const progressInterval = setInterval(() => {
+          setPercent(prev => (prev >= 90 ? 90 : prev + 10));
+        }, 300);
+
+        const res = await api.post(endpoint, uploadData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        clearInterval(progressInterval);
+        setPercent(100);
+        
+        const url = type === 'image' ? res.data.imageUrl : res.data.videoUrl;
+        
+        if (context === 'course') {
+            setFormData(prev => ({ ...prev, imageUrl: url }));
+        } else if (context === 'lesson' && extraIndex !== null) {
+            updateLesson(extraIndex, 'videoUrl', url);
+        }
+        
+        message.success("Tải lên thành công!");
     } catch (err) {
-      console.error(err);
+        console.error("Upload failed", err);
+        message.error("Tải lên thất bại!");
     } finally {
-      setLoading(false);
+        setTimeout(() => {
+          setIsUploading(false);
+          setUploadProgress("");
+          setPercent(0);
+        }, 1000);
     }
   };
 
@@ -77,1155 +132,804 @@ const AdminDashboard = () => {
     setIsEditMode(false);
     setEditingCourseId(null);
     setFormData({ 
-      title: '', 
-      description: '', 
-      imageUrl: '', 
-      category: '', 
-      level: 'Cơ bản', 
-      lessons: [], 
-      cauHois: [] 
+      title: '', description: '', imageUrl: '', category: '', 
+      level: 'Cơ bản', lessons: [], quizzes: [] 
     });
-    setCurrentStep(1);
     setIsModalOpen(true);
   };
 
-  const handleDeleteCourse = async (id) => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa khóa học này? Toàn bộ bài giảng và bài kiểm tra đi kèm sẽ bị xóa sạch.")) {
-      try {
-        await api.delete(`/courses/${id}`);
-        alert("Đã xóa khóa học thành công!");
-        fetchCourses();
-      } catch (err) {
-        console.error(err);
-        alert("Có lỗi xảy ra khi xóa khóa học!");
-      }
-    }
-  };
-
-  const handleEditClick = (course) => {
-    setEditingCourseId(course.id);
-    setIsEditMode(true);
-    
-    // Ánh xạ ngược dữ liệu từ entity sang form builder
-    setFormData({
-      title: course.title || '',
-      description: course.description || '',
-      imageUrl: course.imageUrl || '',
-      level: course.level || 'Cơ bản',
-      category: course.category?.id || '',
-      lessons: (course.lessons || []).map(ls => ({
-        title: ls.title || '',
-        videoUrl: ls.videos?.[0]?.url || '',
-        readingText: ls.content || '',
-        infographicUrl: ls.readingContents?.[0]?.content || '',
-        activeTab: ls.videos?.[0]?.url ? 'video' : 'read',
-        uploading: false
-      })),
-      cauHois: (course.quizzes?.[0]?.questions || []).map(q => ({
-        text: q.text || '',
-        difficulty: q.difficulty || 'Dễ',
-        lessonIndex: q.lessonIndex || 0,
-        type: q.type || 'SINGLE_CHOICE',
-        options: (q.options || []).map(o => ({
-          text: o.text || '',
-          isCorrect: o.isCorrect || false,
-          explanation: o.explanation || ''
+  const handleEditCourse = async (course) => {
+    const hide = message.loading('Đang tải chi tiết...', 0);
+    try {
+      const res = await api.get(`/courses/${course.id}`);
+      const full = res.data;
+      setEditingCourseId(full.id);
+      setIsEditMode(true);
+      setFormData({
+        title: full.title || '',
+        description: full.description || '',
+        imageUrl: full.imageUrl || '',
+        level: full.level || 'Cơ bản',
+        category: full.category?.id || '',
+        lessons: (full.lessons || []).map(ls => ({
+          title: ls.title || '',
+          videoUrl: ls.videos?.[0]?.url || ls.videoUrl || '',
+          content: ls.content || ls.readingText || '',
+          orderIndex: ls.orderIndex || 0
+        })),
+        quizzes: (full.quizzes || []).map(qz => ({
+          title: qz.title || 'Bài kiểm tra',
+          questions: (qz.questions || []).map(q => ({
+            text: q.text || '',
+            difficulty: q.difficulty || 'MEDIUM',
+            lessonIndex: q.lessonIndex || 0,
+            type: q.type || 'SINGLE_CHOICE',
+            options: (q.options || []).map(o => ({
+              text: o.text || '',
+              isCorrect: o.isCorrect || false,
+              explanation: o.explanation || ''
+            }))
+          }))
         }))
-      }))
-    });
-    
-    setCurrentStep(1);
-    setIsModalOpen(true);
-  };
-
-  const addEmptyLesson = () => {
-    setFormData(prev => ({
-      ...prev,
-      lessons: [...prev.lessons, { 
-        title: '', 
-        videoUrl: '', 
-        readingText: '', 
-        infographicUrl: '',
-        activeTab: 'video', // 'video', 'read', 'infographic'
-        uploading: false 
-      }]
-    }));
-  };
-
-  const updateLesson = (index, field, value) => {
-    const newLessons = [...formData.lessons];
-    newLessons[index][field] = value;
-    setFormData({ ...formData, lessons: newLessons });
-  };
-
-  const handleVideoUpload = async (index, file) => {
-    if (!file) return;
-    updateLesson(index, 'uploading', true);
-    const uploadData = new FormData();
-    uploadData.append('file', file);
-    try {
-      const res = await api.post('/videos/upload', uploadData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
       });
-      if (res.data.videoUrl) {
-         updateLesson(index, 'videoUrl', res.data.videoUrl);
-      }
+      setIsModalOpen(true);
     } catch (err) {
-      console.error("Video upload failed", err);
-      alert("Tải lên video thất bại!");
+      message.error("Không thể tải chi tiết khóa học!");
     } finally {
-      updateLesson(index, 'uploading', false);
-    }
-  };
-
-  const handleAiSummarize = async (index) => {
-    const text = formData.lessons[index].readingText;
-    if (!text || text.length < 20) {
-      alert("Vui lòng nhập nội dung bài học dài hơn một chút để AI có thể tóm tắt!");
-      return;
-    }
-
-    updateLesson(index, 'isSummarizing', true);
-    
-    try {
-      const res = await api.post('/ai/summarize', { text });
-      
-      if (res.data && res.data.summary) {
-        updateLesson(index, 'readingText', res.data.summary);
-      }
-    } catch (error) {
-      console.error("AI Summarize error", error);
-      alert("AI đang bận một chút, vui lòng thử lại sau!");
-    } finally {
-      updateLesson(index, 'isSummarizing', false);
-    }
-  };
-
-  const removeLesson = (index) => {
-    const newLessons = formData.lessons.filter((_, i) => i !== index);
-    setFormData({ ...formData, lessons: newLessons });
-  };
-
-  const themCauHoi = () => {
-    const cauHoiMoi = { 
-      text: '', 
-      difficulty: 'Dễ', 
-      type: 'SINGLE_CHOICE',
-      lessonIndex: 0, // Mặc định gán vào bài học đầu tiên
-      options: [
-        { text: '', isCorrect: true },
-        { text: '', isCorrect: false },
-        { text: '', isCorrect: false },
-        { text: '', isCorrect: false }
-      ]
-    };
-    setFormData(prev => ({ ...prev, cauHois: [...prev.cauHois, cauHoiMoi] }));
-  };
-
-  const capNhatCauHoi = (chIdx, field, value) => {
-    const ds = [...formData.cauHois];
-    ds[chIdx][field] = value;
-    
-    // Nếu chuyển sang Đúng/Sai, tự động tạo 2 đáp án
-    if (field === 'type' && value === 'TRUE_FALSE') {
-      ds[chIdx].options = [
-        { text: 'Đúng', isCorrect: true },
-        { text: 'Sai', isCorrect: false }
-      ];
-    } else if (field === 'type' && (value === 'SINGLE_CHOICE' || value === 'MULTIPLE_CHOICE')) {
-      if (ds[chIdx].options.length < 4) {
-        ds[chIdx].options = [
-          { text: '', isCorrect: true },
-          { text: '', isCorrect: false },
-          { text: '', isCorrect: false },
-          { text: '', isCorrect: false }
-        ];
-      }
-    }
-    
-    setFormData({ ...formData, cauHois: ds });
-  };
-
-  const capNhatDapAn = (chIdx, daIdx, field, value) => {
-    const ds = [...formData.cauHois];
-    const cauHoi = ds[chIdx];
-
-    if (field === 'isCorrect') {
-      if (cauHoi.type === 'SINGLE_CHOICE' || cauHoi.type === 'TRUE_FALSE') {
-        // Chỉ được chọn 1 đáp án đúng
-        cauHoi.options = cauHoi.options.map((opt, i) => ({ ...opt, isCorrect: i === daIdx }));
-      } else if (cauHoi.type === 'MULTIPLE_CHOICE') {
-        // Có thể chọn nhiều đáp án đúng (toggle)
-        cauHoi.options[daIdx].isCorrect = !cauHoi.options[daIdx].isCorrect;
-      }
-    } else {
-      cauHoi.options[daIdx][field] = value;
-    }
-    setFormData({ ...formData, cauHois: ds });
-  };
-
-  const xoaCauHoi = (chIdx) => {
-    setFormData(prev => ({ ...prev, cauHois: prev.cauHois.filter((_, i) => i !== chIdx) }));
-  };
-
-  const handleAiGenerateQuestions = async () => {
-    // Thu thập tất cả nội dung bài học kiểu văn bản
-    const allLessonContent = formData.lessons
-      .map(ls => ls.readingText)
-      .filter(text => text && text.trim().length > 50)
-      .join("\n\n");
-
-    if (!allLessonContent) {
-      alert("Vui lòng nhập nội dung bài học (tối thiểu 50 ký tự) để AI có thể dựa vào đó tạo câu hỏi!");
-      return;
-    }
-
-    try {
-      setIsGeneratingQuestions(true);
-      const res = await api.post('/ai/generate-questions', { text: allLessonContent });
-      
-      if (res.data && res.data.questions) {
-        try {
-          const generatedQuestions = JSON.parse(res.data.questions);
-          if (Array.isArray(generatedQuestions)) {
-            setFormData(prev => ({
-              ...prev,
-              cauHois: [...prev.cauHois, ...generatedQuestions]
-            }));
-            alert(`AI đã tạo thêm ${generatedQuestions.length} câu hỏi mới dựa trên bài giảng!`);
-          }
-        } catch (parseError) {
-          console.error("JSON Parse Error", parseError, res.data.questions);
-          alert("Dữ liệu AI trả về không hợp lệ, vui lòng thử lại!");
-        }
-      }
-    } catch (error) {
-      console.error("AI Generation Error", error);
-      alert("AI đang bận, vui lòng thử lại sau!");
-    } finally {
-      setIsGeneratingQuestions(false);
+      hide();
     }
   };
 
   const handleSaveCourse = async () => {
-    if (!formData.title) {
-       alert("Tiêu đề khóa học không được để trống!"); return;
-    }
+    if (!formData.title) return message.warning("Vui lòng nhập tên khóa học!");
+    setSavingCourse(true);
     try {
-      setSavingCourse(true);
-      const payload = {
-         title: formData.title,
-         description: formData.description,
-         imageUrl: formData.imageUrl,
-         categoryId: formData.category ? Number(formData.category) : null,
-         level: formData.level,
-         lessons: formData.lessons.map(ls => ({
-            title: ls.title,
-            videoUrl: ls.videoUrl,
-            readingText: ls.readingText,
-            infographicUrl: ls.infographicUrl
-         })),
-         // Đóng gói bộ câu hỏi thành 1 Quiz gắn vào khóa học
-         quizzes: formData.cauHois.length > 0 ? [{
-            title: `Bộ kiểm tra - ${formData.title}`,
-            questions: formData.cauHois.map(ch => ({
-               text: ch.text,
-               difficulty: ch.difficulty,
-               type: ch.type,
-               lessonIndex: ch.lessonIndex ?? 0,
-               options: ch.options.map(da => ({
-                  text: da.text,
-                  isCorrect: da.isCorrect,
-                  explanation: da.explanation || ''
-               }))
-            }))
-         }] : []
-      };
-
       if (isEditMode) {
-        await api.put(`/courses/${editingCourseId}`, payload);
-        alert("Cập nhật khóa học thành công!");
+        await api.put(`/courses/${editingCourseId}`, formData);
+        message.success("Cập nhật khóa học thành công!");
       } else {
-        await api.post('/courses', payload);
-        alert("Khởi tạo Khóa học thành công!");
+        await api.post('/courses', formData);
+        message.success("Thêm khóa học mới thành công!");
       }
-      
       setIsModalOpen(false);
-      setIsEditMode(false);
-      setEditingCourseId(null);
       fetchCourses();
-    } catch (error) {
-       console.error("Save error", error);
-       alert("Lưu khóa học thất bại!");
+    } catch (err) {
+      message.error("Lỗi khi lưu khóa học!");
     } finally {
       setSavingCourse(false);
     }
   };
 
-  const handleSaveCategory = async () => {
-    if (!catForm.name) { alert('Tên danh mục không được để trống!'); return; }
-    try {
-      setSavingCat(true);
-      const payload = {
-        name: catForm.name,
-        description: catForm.description,
-        parentCategory: catForm.parentCategoryId ? { id: Number(catForm.parentCategoryId) } : null
-      };
-
-      if (isCatEditMode) {
-        await api.put(`/categories/${editingCatId}`, payload);
-        alert('Cập nhật danh mục thành công!');
-      } else {
-        await api.post('/categories', payload);
-        alert('Thêm danh mục thành công!');
-      }
-
-      setIsCatModalOpen(false);
-      setIsCatEditMode(false);
-      setEditingCatId(null);
-      setCatForm({ name: '', description: '', parentCategoryId: '' });
-      fetchCategories();
-    } catch (err) {
-      console.error(err);
-      alert('Lưu danh mục thất bại!');
-    } finally {
-      setSavingCat(false);
-    }
+  const updateLesson = (index, field, value) => {
+    setFormData(prev => {
+      const newLessons = [...(prev.lessons || [])];
+      newLessons[index] = { ...newLessons[index], [field]: value };
+      return { ...prev, lessons: newLessons };
+    });
   };
 
-  const handleEditCatClick = (cat) => {
-    setEditingCatId(cat.id);
-    setIsCatEditMode(true);
-    setCatForm({
+  const addLesson = () => {
+    setFormData(prev => ({
+      ...prev,
+      lessons: [...(prev.lessons || []), { title: '', content: '', videoUrl: '', orderIndex: (prev.lessons || []).length }]
+    }));
+  };
+
+  const addQuiz = () => {
+    setFormData(prev => ({
+      ...prev,
+      quizzes: [...(prev.quizzes || []), { title: 'Bộ câu hỏi mới', questions: [] }]
+    }));
+  };
+
+  const addQuestion = (qzIdx) => {
+    setFormData(prev => {
+      const newQzs = [...(prev.quizzes || [])];
+      const newQs = [...(newQzs[qzIdx].questions || []), { text: '', type: 'SINGLE_CHOICE', difficulty: 'MEDIUM', lessonIndex: 0, options: [] }];
+      newQzs[qzIdx].questions = newQs;
+      return { ...prev, quizzes: newQzs };
+    });
+  };
+
+  const updateQuestion = (qzIdx, qIdx, field, value) => {
+    setFormData(prev => {
+      const newQzs = [...(prev.quizzes || [])];
+      newQzs[qzIdx].questions[qIdx] = { ...newQzs[qzIdx].questions[qIdx], [field]: value };
+      return { ...prev, quizzes: newQzs };
+    });
+  };
+
+  const updateOption = (qzIdx, qIdx, oIdx, field, value) => {
+    setFormData(prev => {
+      const newQzs = [...(prev.quizzes || [])];
+      newQzs[qzIdx].questions[qIdx].options[oIdx] = { ...newQzs[qzIdx].questions[qIdx].options[oIdx], [field]: value };
+      return { ...prev, quizzes: newQzs };
+    });
+  };
+
+  const openNewCourseCatModal = () => {
+    setIsCourseCatEditMode(false);
+    setCourseCatForm({ name: '', description: '', parentCategoryId: '', status: 'active' });
+    setIsCourseCatModalOpen(true);
+  };
+
+  const handleEditCourseCat = (cat) => {
+    setIsCourseCatEditMode(true);
+    setEditingCourseCatId(cat.id);
+    setCourseCatForm({
       name: cat.name || '',
       description: cat.description || '',
-      parentCategoryId: cat.parentCategory?.id || ''
+      parentCategoryId: cat.parentCategory?.id || '',
+      status: cat.status || 'active'
     });
-    setIsCatModalOpen(true);
+    setIsCourseCatModalOpen(true);
   };
 
-  const handleDeleteCategory = async (id) => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa danh mục này? Nếu danh mục đang chứa khóa học, nó sẽ được chuyển vào chế độ lưu trữ thay vì xóa sạch.")) {
-      try {
-        await api.delete(`/categories/${id}`);
-        alert("Xử lý xóa danh mục hoàn tất!");
-        fetchCategories();
-      } catch (err) {
-        console.error(err);
-        alert("Lỗi khi xóa danh mục!");
+  const handleSaveCourseCategory = async () => {
+    if (!courseCatForm.name) return message.warning("Vui lòng nhập tên danh mục!");
+    try {
+      const payload = {
+        name: courseCatForm.name,
+        description: courseCatForm.description,
+        status: courseCatForm.status,
+        parentCategory: courseCatForm.parentCategoryId ? { id: courseCatForm.parentCategoryId } : null
+      };
+      if (isCourseCatEditMode) {
+        await api.put(`/categories/${editingCourseCatId}`, payload);
+        message.success("Cập nhật danh mục lộ trình thành công!");
+      } else {
+        await api.post('/categories', payload);
+        message.success("Thêm danh mục lộ trình mới thành công!");
       }
+      setIsCourseCatModalOpen(false);
+      fetchCategories();
+    } catch (err) {
+      message.error("Lỗi khi lưu danh mục!");
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#f4f7fe] font-sans text-[14px] flex">
-      <aside className="w-[280px] bg-white text-[#2b3674] flex flex-col shrink-0 shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-20">
-        <div className="h-[90px] flex items-center px-8 border-b border-[#f4f7fe]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1890ff] flex items-center justify-center text-white shadow-[0_4px_14px_rgba(24,144,255,0.4)]">
-              <GraduationCap size={24} />
-            </div>
-            <span className="font-bold text-[22px] tracking-tight text-[#0050b3]">Admin LMS</span>
-          </div>
-        </div>
-        
-        <div className="flex-1 overflow-y-auto py-6 px-4">
-          <p className="text-[12px] font-bold text-[#a3aed1] px-4 mb-3 mt-2">DASHBOARD</p>
-          <nav className="flex flex-col gap-2 mb-8">
-            <button 
-              onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all font-bold ${activeTab === 'overview' ? 'bg-[#0050b3] text-white shadow-[0_4px_14px_rgba(0,80,179,0.3)]' : 'text-[#a3aed1] hover:text-[#0050b3] hover:bg-[#e6f7ff]'}`}
-            >
-              <LayoutDashboard size={20} /> Tổng quan
-            </button>
-            <button className="flex items-center gap-4 px-4 py-3.5 text-[#a3aed1] hover:text-[#0050b3] hover:bg-[#e6f7ff] rounded-xl transition-all font-bold group">
-              <BarChart3 size={20} className="group-hover:text-[#0050b3]" /> Phân tích
-            </button>
-          </nav>
+  if (loading) return (
+    <div className="min-h-screen bg-[#f8f9ff] flex items-center justify-center">
+       <div className="text-center">
+          <Loader2 className="animate-spin text-[#0050b3] mx-auto mb-4" size={48}/>
+          <p className="text-[#2b3674] font-bold text-lg">Đang khởi tạo hệ thống quản trị...</p>
+       </div>
+    </div>
+  );
 
-          <p className="text-[12px] font-bold text-[#a3aed1] px-4 mb-3 mt-2">NỘI DUNG ĐÀO TẠO</p>
-          <nav className="flex flex-col gap-2">
-            <button 
-              onClick={() => setActiveTab('courses')}
-              className={`flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all font-bold ${activeTab === 'courses' ? 'bg-[#0050b3] text-white shadow-[0_4px_14px_rgba(0,80,179,0.3)]' : 'text-[#a3aed1] hover:text-[#0050b3] hover:bg-[#e6f7ff]'}`}
-            >
-              <BookOpen size={20} /> Quản lý Khóa học
-            </button>
-            <button 
-              onClick={() => setActiveTab('categories')}
-              className={`flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all font-bold ${activeTab === 'categories' ? 'bg-[#0050b3] text-white shadow-[0_4px_14px_rgba(0,80,179,0.3)]' : 'text-[#a3aed1] hover:text-[#0050b3] hover:bg-[#e6f7ff]'}`}
-            >
-              <BarChart3 size={20} /> Quản lý Danh Mục
-            </button>
-            <button className="flex items-center gap-4 px-4 py-3.5 text-[#a3aed1] hover:text-[#0050b3] hover:bg-[#e6f7ff] rounded-xl transition-all font-bold group">
-              <Users size={20} className="group-hover:text-[#0050b3]" /> Quản lý Công nhân
-            </button>
+  return (
+    <div className="min-h-screen bg-[#f4f7fe] flex font-sans text-[#2b3674]">
+      {/* SIDEBAR */}
+      <aside className="w-[280px] bg-white border-r border-gray-100 flex flex-col fixed h-full z-30 shadow-sm">
+        <div className="p-8 pb-4">
+          <div className="flex items-center gap-3 mb-8">
+            <div className="w-10 h-10 bg-gradient-to-tr from-[#0050b3] to-[#1890ff] rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-200">
+               <GraduationCap size={24} strokeWidth={2.5}/>
+            </div>
+            <div>
+              <h1 className="text-xl font-black tracking-tight text-[#1b2559]">ANTIGRAVITY</h1>
+              <span className="text-[10px] font-bold text-[#a3aed1] uppercase tracking-[0.2em]">Learning Admin</span>
+            </div>
+          </div>
+
+          <nav className="space-y-1.5">
+            {[
+              { id: 'overview', label: 'Tổng Quan', icon: <LayoutDashboard size={20}/> },
+              { id: 'courses', label: 'Lộ Trình Học', icon: <BookOpen size={20}/> },
+              { id: 'course_cats', label: 'Danh Mục Lộ Trình', icon: <Filter size={20}/> }
+            ].map(item => (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-2xl font-bold transition-all duration-300 group ${
+                  activeTab === item.id 
+                    ? 'bg-[#f4f7fe] text-[#0050b3] shadow-inner' 
+                    : 'text-[#a3aed1] hover:text-[#0050b3] hover:bg-gray-50'
+                }`}
+              >
+                <span className={`transition-transform duration-300 group-hover:scale-110 ${activeTab === item.id ? 'text-[#0050b3]' : 'text-[#a3aed1]'}`}>
+                  {item.icon}
+                </span>
+                <span className="text-[14px]">{item.label}</span>
+                {activeTab === item.id && <div className="ml-auto w-1.5 h-6 bg-[#0050b3] rounded-full shadow-lg shadow-blue-500"/>}
+              </button>
+            ))}
           </nav>
+        </div>
+
+        <div className="mt-auto p-8 pt-0">
+           <div className="bg-gradient-to-br from-[#0050b3] to-[#1890ff] p-5 rounded-3xl text-white relative overflow-hidden shadow-xl shadow-blue-200 group">
+              <div className="absolute top-[-10%] right-[-10%] w-24 h-24 bg-white/10 rounded-full blur-2xl group-hover:scale-110 transition-transform"/>
+              <div className="relative z-10 text-center">
+                 <p className="text-[11px] font-black uppercase tracking-widest opacity-80 mb-2">Hệ thống AI</p>
+                 <p className="text-[13px] font-medium leading-relaxed mb-4">Mô hình Llama 3 đang sẵn sàng hỗ trợ bạn soạn thảo.</p>
+                 <button className="w-full bg-white/20 hover:bg-white/30 py-2 rounded-xl text-[12px] font-black transition-all backdrop-blur-md">THỬ NGAY</button>
+              </div>
+           </div>
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col overflow-hidden relative">
-        <div className="absolute top-0 left-0 w-full h-[300px] bg-gradient-to-b from-[#e6f7ff] to-[#f4f7fe] -z-10"></div>
-        
-        <header className="h-[90px] flex items-center justify-between px-8 shrink-0">
+      {/* MAIN CONTENT */}
+      <main className="flex-1 ml-[280px] p-8 pt-6 overflow-x-hidden">
+        {/* TOP BAR */}
+        <header className="flex justify-between items-center mb-8 bg-white/80 backdrop-blur-xl p-4 rounded-3xl border border-white shadow-sm sticky top-0 z-20">
           <div>
-            <p className="text-[#a3aed1] text-[14px] font-medium mb-1">Hệ Thống / {activeTab === 'overview' ? 'Tổng quan' : 'Khóa học'}</p>
-            <h1 className="text-[32px] font-bold text-[#2b3674] leading-tight tracking-tight">
-              {activeTab === 'overview' ? 'Dữ Liệu Hệ Thống' : 'Kho Học Liệu & Bài Giảng'}
-            </h1>
+            <Breadcrumb items={[{ title: 'Hệ thống' }, { title: activeTab === 'overview' ? 'Bảng điều khiển' : activeTab === 'courses' ? 'Khóa học' : 'Danh mục' }]} />
+            <h2 className="text-2xl font-black text-[#1b2559] mt-1 capitalize">
+              {activeTab === 'overview' ? 'Thống Kê Tổng Quan' : activeTab === 'courses' ? 'Quản Lý Lộ Trình' : 'Danh mục Đào tạo'}
+            </h2>
           </div>
-          
-          <div className="flex items-center gap-4 bg-white p-2 border-0 rounded-full shadow-[0_4px_24px_rgba(0,0,0,0.02)]">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0050b3] to-[#1890ff] flex items-center justify-center text-white font-bold cursor-pointer">
-              AD
+          <div className="flex items-center gap-4">
+            <div className="relative hidden md:block">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a3aed1]" size={18}/>
+              <input type="text" placeholder="Tìm kiếm nhanh..." className="bg-[#f4f7fe] border-none py-2.5 pl-12 pr-6 rounded-2xl w-[260px] text-[13px] font-medium focus:ring-2 focus:ring-blue-100 outline-none transition-all" />
             </div>
+            <Badge dot color="#52c41a">
+              <button className="p-2.5 bg-[#f4f7fe] text-[#a3aed1] rounded-2xl hover:text-[#0050b3] transition-colors"><Bell size={20}/></button>
+            </Badge>
+            <Avatar size={44} className="bg-[#0050b3] cursor-pointer shadow-md shadow-blue-100">AD</Avatar>
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-8 pb-12">
-          {activeTab === 'overview' && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8 mt-2">
-                <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-[#e6f7ff] flex items-center justify-center text-[#1890ff]"><BookOpen size={28} /></div>
-                  <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Tổng Số Khóa Học</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalCourses || courses.length}</h3>
+        {/* TAB CONTENTS */}
+        {activeTab === 'overview' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <Row gutter={[24, 24]}>
+              {[
+                { label: 'Học viên active', val: stats.totalWorkers, icon: <Users size={22}/>, color: 'text-blue-600', bg: 'bg-blue-50' },
+                { label: 'Khóa học', val: stats.totalCourses, icon: <BookOpen size={22}/>, color: 'text-purple-600', bg: 'bg-purple-50' },
+                { label: 'Tỉ lệ hoàn thành', val: stats.completionRate, icon: <TrendingUp size={22}/>, color: 'text-green-600', bg: 'bg-green-50' },
+                { label: 'Chứng chỉ cấp', val: stats.totalCertificates, icon: <Award size={22}/>, color: 'text-orange-600', bg: 'bg-orange-50' }
+              ].map((s, i) => (
+                <Col span={6} key={i}>
+                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 flex items-center gap-5 hover:shadow-md transition-shadow">
+                    <div className={`${s.bg} ${s.color} p-4 rounded-2xl`}>{s.icon}</div>
+                    <div>
+                      <p className="text-[13px] font-bold text-[#a3aed1] mb-1">{s.label}</p>
+                      <p className="text-2xl font-black text-[#1b2559]">{s.val}</p>
+                    </div>
                   </div>
-                </div>
-                <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-[#f0f5ff] flex items-center justify-center text-[#2f54eb]"><Users size={28} /></div>
-                  <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Công Nhân Tham Gia</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalWorkers}</h3>
-                  </div>
-                </div>
-                <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-[#f6ffed] flex items-center justify-center text-[#52c41a]"><TrendingUp size={28} /></div>
-                  <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Tỷ Lệ Hoàn Thành Thi</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.completionRate}</h3>
-                  </div>
-                </div>
-                <div className="bg-white p-5 rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-[#fffb8f] flex items-center justify-center text-[#faad14]"><Award size={28} /></div>
-                  <div>
-                    <p className="text-[14px] text-[#a3aed1] font-medium mb-1">Chứng Chỉ Cấp Phát</p>
-                    <h3 className="text-[24px] font-bold text-[#2b3674]">{stats.totalCertificates}</h3>
-                  </div>
-                </div>
-              </div>
-
-              {/* Recent Activity Table (Mocked to fill empty layout gracefully) */}
-              <div className="bg-white rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] p-6">
-                <div className="flex justify-between items-center mb-6">
-                  <div>
-                    <h2 className="text-[18px] font-bold text-[#2b3674]">Hoạt Động Gần Đây</h2>
-                    <p className="text-[#a3aed1] text-[13px]">Lịch sử nộp bài, hoàn thành chứng chỉ trên hệ thống</p>
-                  </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="border-b border-[#f4f7fe]">
-                        <th className="pb-3 px-2 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Học Viên</th>
-                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Khóa Học Liên Quan</th>
-                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Trạng Thái</th>
-                        <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-right pr-2">Thời Gian</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b border-[#f4f7fe] hover:bg-[#f9fbfd]">
-                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Trần Văn An</td>
-                        <td className="py-4 text-[#595959] text-[13px]">Nội quy an toàn điện tại xưởng gỗ</td>
-                        <td className="py-4"><span className="bg-[#f6ffed] text-[#52c41a] px-3 py-1 rounded-full text-[12px] font-bold border border-[#b7eb8f]">Đã cấp chứng chỉ</span></td>
-                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">15 phút trước</td>
-                      </tr>
-                      <tr className="border-b border-[#f4f7fe] hover:bg-[#f9fbfd]">
-                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Nguyễn Thị Bích</td>
-                        <td className="py-4 text-[#595959] text-[13px]">Kỹ năng số cơ bản Microsoft Office</td>
-                        <td className="py-4"><span className="bg-[#e6f7ff] text-[#1890ff] px-3 py-1 rounded-full text-[12px] font-bold border border-[#91d5ff]">Đang đăng ký học</span></td>
-                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">2 giờ trước</td>
-                      </tr>
-                      <tr className="border-0 hover:bg-[#f9fbfd]">
-                        <td className="py-4 px-2 font-bold text-[#2b3674]">CN. Phạm Tấn Cường</td>
-                        <td className="py-4 text-[#595959] text-[13px]">Cách nhận biết lừa đảo mạng</td>
-                        <td className="py-4"><span className="bg-[#fff2f0] text-[#ff4d4f] px-3 py-1 rounded-full text-[12px] font-bold border border-[#ffccc7]">Bài thi chưa đạt (60đ)</span></td>
-                        <td className="py-4 text-right pr-2 text-[#a3aed1] text-[13px]">4 giờ trước</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeTab === 'categories' && (
-            <div className="bg-white rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] p-6">
-              <div className="flex justify-between items-center mb-6 border-b pb-4">
-                <div>
-                  <h2 className="text-[20px] font-bold text-[#2b3674]">Hệ Thống Danh Mục Học Liệu</h2>
-                  <p className="text-[#a3aed1] text-[14px]">Phân loại nội dung đào tạo theo lĩnh vực kỹ năng</p>
-                </div>
-                <button 
-                  onClick={() => setIsCatModalOpen(true)}
-                  className="h-10 px-5 bg-[#0050b3] text-white font-bold text-[14px] rounded-xl hover:bg-[#003a8c] transition-all flex items-center gap-2 shadow-[0_4px_14px_rgba(0,80,179,0.3)]">
-                  <Plus size={18} /> Thêm Danh Mục
-                </button>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-[#f4f7fe]">
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider pl-2">Tên Danh Mục</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Mô Tả</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Danh Mục Cha</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-center">CHỈNH SỬA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {categories.length === 0 ? (
-                      <tr><td colSpan="4" className="text-center py-10 text-[#a3aed1] font-medium text-lg">Chưa có danh mục nào</td></tr>
-                    ) : (
-                      categories.map((cat) => (
-                        <tr key={cat.id} className="border-b border-[#f4f7fe] last:border-0 hover:bg-[#f4f7fe]/50 transition-colors">
-                          <td className="py-4 pl-2">
-                            <span className="bg-[#e6f7ff] text-[#0050b3] px-3 py-1 rounded-full text-[12px] font-bold">
-                              {cat.name}
-                            </span>
-                          </td>
-                          <td className="py-4 text-[#595959] text-[13px]">{cat.description || '—'}</td>
-                          <td className="py-4 text-[#a3aed1] text-[13px]">
-                            {cat.parentCategory?.name ? (
-                              <span className="bg-gray-100 text-gray-500 px-2 py-0.5 rounded text-[12px]">{cat.parentCategory.name}</span>
-                            ) : <span className="text-[#52c41a] text-[12px] font-bold">Danh mục gốc</span>}
-                          </td>
-                          <td className="py-4 text-center">
-                            <div className="flex justify-center gap-2">
-                              <button 
-                                onClick={() => handleEditCatClick(cat)}
-                                className="w-8 h-8 flex items-center justify-center text-[#1890ff] hover:bg-[#e6f7ff] rounded-lg transition-colors">
-                                <Edit size={16} />
-                              </button>
-                              <button 
-                                onClick={() => handleDeleteCategory(cat.id)}
-                                className="w-8 h-8 flex items-center justify-center text-[#ff4d4f] hover:bg-[#fff1f0] rounded-lg transition-colors">
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                </Col>
+              ))}
+            </Row>
+            
+            <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex items-center justify-center">
+               <Empty description="Biểu đồ phân tích sẽ hiển thị tại đây khi có đủ dữ liệu học tập." />
             </div>
-          )}
+          </div>
+        )}
 
-          {activeTab === 'courses' && (
-            <div className="bg-white rounded-[20px] shadow-[0_4px_24px_rgba(0,0,0,0.02)] p-6">
-              <div className="flex justify-between items-center mb-6 border-b pb-4">
-                <div>
-                  <h2 className="text-[20px] font-bold text-[#2b3674]">Danh Sách Khóa Học & Kỹ Năng</h2>
-                  <p className="text-[#a3aed1] text-[14px]">Quản lý lộ trình cho hệ thống học tập suốt đời</p>
+        {activeTab === 'courses' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
+             <div className="flex justify-between items-center">
+                <div className="flex gap-3">
+                   <button className="px-5 py-2.5 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Filter size={18}/> Lọc cấp độ</button>
+                   <button className="px-5 py-2.5 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Calendar size={18}/> Sắp xếp mới nhất</button>
                 </div>
                 <button 
                   onClick={openNewCourseModal}
-                  className="h-10 px-5 bg-[#0050b3] text-white font-bold text-[14px] rounded-xl hover:bg-[#003a8c] transition-all flex items-center gap-2 shadow-[0_4px_14px_rgba(0,80,179,0.3)]">
-                  <Plus size={18} /> Thêm Khóa Mới
+                  className="bg-gradient-to-tr from-[#0050b3] to-[#1890ff] text-white px-8 py-3.5 rounded-2xl font-black flex items-center gap-3 shadow-lg shadow-blue-200 hover:scale-[1.02] active:scale-95 transition-all"
+                >
+                  <Plus size={22} strokeWidth={3}/> THÊM LỘ TRÌNH MỚI
                 </button>
-              </div>
-              
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-[#f4f7fe]">
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider pl-2">Tên Khóa Học</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider">Danh Mục</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-center">Cấp độ</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-center">BÀI HỌC/QUIZ</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-center">TRẠNG THÁI</th>
-                      <th className="pb-3 text-[#a3aed1] text-[12px] font-bold uppercase tracking-wider text-center">CHỈNH SỬA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loading ? (
-                      <tr><td colSpan="5" className="text-center py-8 text-[#a3aed1] font-medium"><div className="flex justify-center items-center gap-2"><Loader2 size={24} className="animate-spin text-[#0050b3]" /> Đang tải dữ liệu...</div></td></tr>
-                    ) : courses.length === 0 ? (
-                      <tr><td colSpan="5" className="text-center py-10 text-[#a3aed1] font-medium text-lg">Hệ thống chưa có dòng dữ liệu nào</td></tr>
-                    ) : (
-                      courses.map((course) => (
-                        <tr key={course.id} className="border-b border-[#f4f7fe] last:border-0 hover:bg-[#f4f7fe]/50 transition-colors">
-                          <td className="py-4 pl-2">
-                             <span className="font-bold text-[#2b3674]">{course.title}</span>
-                          </td>
-                          <td className="py-4 text-[#2b3674] font-medium">
-                            {course.category?.name ? (
-                              <span className="bg-[#e6f7ff] text-[#0050b3] px-3 py-1 rounded-full text-[12px] font-bold">
-                                {course.category.name}
-                              </span>
-                            ) : (
-                              <span className="text-[#bfbfbf] text-[12px]">Chưa phân loại</span>
-                            )}
-                          </td>
-                          <td className="py-4 text-center">
-                            <span className={`px-3 py-1 rounded-full text-[12px] font-bold ${
-                              course.level === 'Nâng cao' ? 'bg-red-50 text-red-600' :
-                              course.level === 'Trung bình' ? 'bg-amber-50 text-amber-600' :
-                              'bg-green-50 text-green-600'
-                            }`}>
-                              {course.level || 'Cơ bản'}
-                            </span>
-                          </td>
-                          <td className="py-4 text-[#2b3674] font-bold text-center">
-                             {course.lessons?.length || 0} Bài
-                          </td>
-                          <td className="py-4 text-center">
-                            <span className="bg-[#52c41a]/10 text-[#52c41a] px-3 py-1 rounded-full text-[12px] font-bold">Hoạt động</span>
-                          </td>
-                          <td className="py-4 text-center">
-                            <div className="flex justify-center gap-2">
-                              <button 
-                                onClick={() => handleEditClick(course)}
-                                className="w-8 h-8 flex items-center justify-center text-[#1890ff] hover:bg-[#e6f7ff] rounded-lg transition-colors">
-                                <Edit size={16} />
-                              </button>
-                              <button 
-                                onClick={() => handleDeleteCourse(course.id)}
-                                className="w-8 h-8 flex items-center justify-center text-[#ff4d4f] hover:bg-[#fff1f0] rounded-lg transition-colors">
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
+             </div>
+
+             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                {courses.map(course => (
+                  <div key={course.id} className="bg-white rounded-[32px] p-6 shadow-sm border border-gray-50 flex gap-6 hover:shadow-xl hover:shadow-blue-500/5 transition-all group">
+                    <div className="w-40 h-40 bg-gray-100 rounded-[24px] overflow-hidden shrink-0 relative">
+                       {course.imageUrl ? (
+                         <img src={course.imageUrl} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" alt="" />
+                       ) : (
+                         <div className="w-full h-full flex items-center justify-center text-gray-300">
+                            <BookOpen size={48}/>
+                         </div>
+                       )}
+                    </div>
+                    <div className="flex-1">
+                       <div className="flex justify-between items-start">
+                          <div>
+                             <div className="flex items-center gap-2 mb-1">
+                                <span className="bg-blue-50 text-[#0050b3] px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider">{course.category?.name || 'Chưa phân loại'}</span>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${course.level === 'Nâng cao' ? 'bg-orange-50 text-orange-600' : 'bg-green-50 text-green-600'}`}>{course.level}</span>
+                             </div>
+                             <h4 className="text-lg font-black text-[#1b2559] line-clamp-1">{course.title}</h4>
+                             <p className="text-[13px] text-[#a3aed1] font-medium line-clamp-1 mt-1">{course.description}</p>
+                          </div>
+                          <div className="flex gap-1">
+                             <button onClick={() => handleEditCourse(course)} className="p-2 text-[#0050b3] hover:bg-blue-50 rounded-xl transition-all"><Edit size={18}/></button>
+                             <button className="p-2 text-[#ff4d4f] hover:bg-red-50 rounded-xl transition-all"><Trash2 size={18}/></button>
+                          </div>
+                       </div>
+                       
+                       <div className="mt-4 pt-4 border-t border-dashed border-gray-100 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#a3aed1]">
+                          <span>Cập nhật gần đây</span>
+                          <span className="flex items-center gap-1 text-[#52c41a]"><Check size={12}/> Đang hoạt động</span>
+                       </div>
+                    </div>
+                  </div>
+                ))}
+             </div>
+          </div>
+        )}
+
+        {activeTab === 'course_cats' && (
+          <div className="space-y-6 animate-in slide-in-from-left-10 duration-500 max-w-[1000px]">
+             <div className="bg-white p-8 rounded-[32px] border border-gray-50 shadow-sm">
+                <div className="flex justify-between items-center mb-8 pb-6 border-b border-gray-50">
+                   <div>
+                      <h3 className="text-xl font-black text-[#1b2559]">Danh mục Lộ trình đào tạo</h3>
+                      <p className="text-[13px] text-[#a3aed1] font-medium mt-1">Quản lý cách phân loại cho các khóa học lộ trình (Table: danh_muc)</p>
+                   </div>
+                   <button 
+                     onClick={openNewCourseCatModal}
+                     className="bg-[#0050b3] text-white px-6 py-3 rounded-2xl font-black flex items-center gap-2 hover:bg-[#003a8c] shadow-lg shadow-blue-100"
+                   >
+                     <Plus size={20} strokeWidth={3}/> THÊM DANH MỤC LỘ TRÌNH
+                   </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                   {categories.map(cat => (
+                     <div key={cat.id} className="flex items-center justify-between p-5 bg-[#f8f9ff] rounded-2xl border border-blue-50 hover:border-blue-200 transition-all group">
+                        <div className="flex items-center gap-4">
+                           <div className="w-12 h-12 bg-white rounded-xl shadow-sm flex items-center justify-center text-[#1890ff]">
+                              <Filter size={24}/>
+                           </div>
+                           <div>
+                              <div className="flex items-center gap-2">
+                                 <div className="font-black text-[#1b2559] text-[15px]">{cat.name}</div>
+                                 <Badge status={cat.status === 'active' ? 'success' : 'error'} />
+                              </div>
+                              <div className="text-[11px] text-[#a3aed1] font-bold uppercase tracking-wider">
+                                 {cat.parentCategory ? `Con của: ${cat.parentCategory.name}` : 'Danh mục gốc'}
+                              </div>
+                           </div>
+                        </div>
+                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                           <button onClick={() => handleEditCourseCat(cat)} className="p-2 text-[#0050b3] hover:bg-white rounded-lg transition-all"><Edit size={16}/></button>
+                           <button className="p-2 text-[#ff4d4f] hover:bg-white rounded-lg transition-all"><Trash2 size={16}/></button>
+                        </div>
+                     </div>
+                   ))}
+                </div>
+             </div>
+          </div>
+        )}
       </main>
 
-      {/* --- ADD/EDIT COURSE MODAL WITH STEPPER --- */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09152b]/50 backdrop-blur-sm overflow-y-auto pt-10 pb-10">
-           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[850px] mx-4 relative overflow-hidden flex flex-col max-h-[90vh]">
-               
-               <div className="bg-[#0050b3] p-5 flex justify-between items-center text-white shrink-0">
-                  <div>
-                    <h2 className="text-xl font-bold flex items-center gap-2">
-                      <BookOpen size={20}/> 
-                      {isEditMode ? 'Cập Nhật Khóa Học' : 'Biên Soạn Khóa Học Bồi Dưỡng'}
-                    </h2>
-                    <p className="text-blue-100 text-[13px] opacity-80 mt-1">
-                      {isEditMode ? `Đang chỉnh sửa: ${formData.title}` : 'Cấu hình lộ trình học tập chuyên nghiệp'}
-                    </p>
-                  </div>
-                  <button onClick={() => setIsModalOpen(false)} className="hover:bg-white/20 p-2 rounded-full transition-colors"><X size={24}/></button>
-               </div>
-
-               <div className="bg-white border-b px-8 py-6 shrink-0">
-                  <div className="flex items-center justify-between max-w-[600px] mx-auto relative">
-                     <div className="absolute top-1/2 left-0 w-full h-0.5 bg-gray-100 -translate-y-1/2 z-0"></div>
-                     <div 
-                        className="absolute top-1/2 left-0 h-0.5 bg-[#0050b3] -translate-y-1/2 z-0 transition-all duration-500"
-                        style={{ width: `${(currentStep - 1) * 50}%` }}
-                     ></div>
-
-                     <div className="relative z-10 flex flex-col items-center gap-2">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${currentStep >= 1 ? 'bg-[#0050b3] text-white shadow-[0_0_15px_rgba(0,80,179,0.4)]' : 'bg-gray-100 text-gray-400'}`}>
-                           <BookOpen size={18} />
-                        </div>
-                        <span className={`text-[12px] font-bold ${currentStep >= 1 ? 'text-[#0050b3]' : 'text-gray-400'}`}>Thông tin</span>
-                     </div>
-
-                     <div className="relative z-10 flex flex-col items-center gap-2">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${currentStep >= 2 ? 'bg-[#0050b3] text-white shadow-[0_0_15px_rgba(0,80,179,0.4)]' : 'bg-gray-100 text-gray-400'}`}>
-                           <Video size={18} />
-                        </div>
-                        <span className={`text-[12px] font-bold ${currentStep >= 2 ? 'text-[#0050b3]' : 'text-gray-400'}`}>Bài giảng</span>
-                     </div>
-
-                     <div className="relative z-10 flex flex-col items-center gap-2">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${currentStep >= 3 ? 'bg-[#0050b3] text-white shadow-[0_0_15px_rgba(0,80,179,0.4)]' : 'bg-gray-100 text-gray-400'}`}>
-                           <Award size={18} />
-                        </div>
-                        <span className={`text-[12px] font-bold ${currentStep >= 3 ? 'text-[#0050b3]' : 'text-gray-400'}`}>Kiểm tra</span>
-                     </div>
-                  </div>
-               </div>
-
-               <div className="p-8 overflow-y-auto flex-1 bg-[#f8f9fc]">
-                  {currentStep === 1 && (
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                       <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm mb-6">
-                          <h3 className="text-[16px] font-bold text-[#2b3674] mb-6 flex items-center gap-2">
-                             <div className="w-1.5 h-6 bg-[#0050b3] rounded-full"></div>
-                             1. Cấu hình thông tin cơ bản
-                          </h3>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                             <div className="space-y-2">
-                               <label className="text-[13px] font-bold text-[#a3aed1] ml-1 uppercase tracking-wider">Tên khóa học *</label>
-                               <input 
-                                 type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})}
-                                 className="w-full border-2 border-gray-100 p-3 rounded-xl outline-none focus:border-[#0050b3] focus:bg-white bg-[#f9fbfd] transition-all font-medium text-[#2b3674]"
-                                 placeholder="VD: Kỹ năng xử lý sự cố thiết bị"
-                               />
-                             </div>
-                             <div className="grid grid-cols-2 gap-4">
-                               <div className="space-y-2">
-                                 <label className="text-[13px] font-bold text-[#a3aed1] ml-1 uppercase tracking-wider">Danh mục</label>
-                                 <select className="w-full border-2 border-gray-100 p-3 rounded-xl outline-none focus:border-[#0050b3] focus:bg-white bg-[#f9fbfd] transition-all font-medium text-[#2b3674]" 
-                                         value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})}>
-                                    <option value="">Chọn lĩnh vực</option>
-                                    {categories.map(cat => (
-                                       <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                    ))}
-                                 </select>
-                               </div>
-                               <div className="space-y-2">
-                                 <label className="text-[13px] font-bold text-[#a3aed1] ml-1 uppercase tracking-wider">Cấp độ</label>
-                                 <select className="w-full border-2 border-gray-100 p-3 rounded-xl outline-none focus:border-[#0050b3] focus:bg-white bg-[#f9fbfd] transition-all font-medium text-[#2b3674]" 
-                                         value={formData.level} onChange={e => setFormData({...formData, level: e.target.value})}>
-                                    <option value="Cơ bản">Cơ bản</option>
-                                    <option value="Trung bình">Trung bình</option>
-                                    <option value="Nâng cao">Nâng cao</option>
-                                 </select>
-                               </div>
-                             </div>
-                          </div>
-                          <div className="space-y-2">
-                            <label className="text-[13px] font-bold text-[#a3aed1] ml-1 uppercase tracking-wider">Mục tiêu yêu cầu cần đạt (Mô tả)</label>
-                            <textarea 
-                               value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})}
-                               className="w-full border-2 border-gray-100 p-4 rounded-xl outline-none focus:border-[#0050b3] focus:bg-white bg-[#f9fbfd] transition-all h-[150px] resize-none font-medium text-[#2b3674]"
-                               placeholder="Mô tả chi tiết nội dung và những gì học viên sẽ đạt được sau khóa học..."
-                            ></textarea>
-                          </div>
-                       </div>
-                    </div>
-                  )}
-
-                  {currentStep === 2 && (
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                       <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-                          <div className="flex justify-between items-center mb-6">
-                             <h3 className="text-[16px] font-bold text-[#2b3674] flex items-center gap-2">
-                                <div className="w-1.5 h-6 bg-[#0050b3] rounded-full"></div>
-                                2. Quản lý Bài giảng (Media & Text)
-                             </h3>
-                             <button onClick={addEmptyLesson} className="flex items-center gap-2 text-[13px] bg-[#0050b3] text-white font-bold px-4 py-2 rounded-xl hover:bg-[#003a8c] transition-all shadow-md active:scale-95">
-                                <Plus size={18}/> Thêm Bài Mới
-                             </button>
-                          </div>
-
-                          {formData.lessons.length === 0 ? (
-                             <div className="flex flex-col items-center justify-center py-20 text-center border-2 border-dashed border-gray-200 rounded-2xl bg-gray-50/50">
-                               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4 text-gray-300">
-                                  <Video size={32} />
-                               </div>
-                               <p className="text-gray-500 font-medium">Chưa có bài giảng nào được thêm.</p>
-                               <p className="text-gray-400 text-[13px] mt-1">Nhấn "Thêm Bài Mới" để bắt đầu xây dựng nội dung.</p>
-                             </div>
-                          ) : (
-                             <div className="grid grid-cols-1 gap-6">
-                                {formData.lessons.map((lesson, idx) => (
-                                   <div key={idx} className="border border-gray-100 rounded-2xl p-6 bg-white shadow-[0_4px_12px_rgba(0,0,0,0.03)] relative hover:shadow-md transition-shadow group">
-                                      <button onClick={() => removeLesson(idx)} className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 transition-all opacity-0 group-hover:opacity-100">
-                                         <Trash2 size={18}/>
-                                      </button>
-                                      
-                                      <div className="mb-5">
-                                        <label className="text-[11px] font-black text-[#a3aed1] uppercase tracking-widest block mb-2">Tiêu đề bài học {idx + 1}</label>
-                                        <input 
-                                          type="text" value={lesson.title} onChange={e => updateLesson(idx, 'title', e.target.value)}
-                                          className="w-full text-[16px] font-bold text-[#2b3674] border-b-2 border-gray-50 pb-2 focus:border-[#0050b3] bg-transparent outline-none transition-all"
-                                          placeholder="VD: Giới thiệu quy trình an toàn..."
-                                        />
-                                      </div>
-                                      
-                                      <div className="bg-[#f8f9fc] rounded-xl p-5 border border-gray-50 flex flex-col gap-4">
-                                         {/* Content Type Tabs */}
-                                         <div className="flex gap-2 border-b border-gray-100 pb-3">
-                                            {['video', 'read', 'infographic'].map((type) => (
-                                               <button
-                                                  key={type}
-                                                  onClick={() => updateLesson(idx, 'activeTab', type)}
-                                                  className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-[12px] font-bold transition-all ${
-                                                     lesson.activeTab === type 
-                                                     ? 'bg-[#0050b3] text-white' 
-                                                     : 'bg-white text-gray-500 hover:bg-gray-50 border border-gray-100'
-                                                  }`}
-                                               >
-                                                  {type === 'video' && <Video size={14} />}
-                                                  {type === 'read' && <FileText size={14} />}
-                                                  {type === 'infographic' && <Image size={14} />}
-                                                  {type === 'video' ? 'Video' : type === 'read' ? 'Tài liệu' : 'Infographic'}
-                                               </button>
-                                            ))}
-                                         </div>
-                                         
-                                         {/* Tab: Video */}
-                                         {lesson.activeTab === 'video' && (
-                                            <div className="animate-in fade-in duration-300">
-                                               {lesson.uploading ? (
-                                                 <div className="flex flex-col items-center justify-center py-6 gap-3 text-[#0050b3]">
-                                                    <Loader2 className="animate-spin" size={32} />
-                                                    <p className="font-bold text-[14px]">Đang tải video...</p>
-                                                 </div>
-                                               ) : lesson.videoUrl ? (
-                                                  <div className="flex items-center gap-4 bg-green-50/50 p-4 border border-green-100 rounded-xl">
-                                                     <div className="w-8 h-8 bg-green-500 text-white rounded-full flex items-center justify-center shrink-0">
-                                                       <Check size={16} strokeWidth={3} />
-                                                     </div>
-                                                     <div className="flex-1 min-w-0">
-                                                        <p className="text-green-700 font-bold text-[13px]">Video đã sẵn sàng</p>
-                                                        <p className="text-green-600/70 text-[11px] truncate">{lesson.videoUrl}</p>
-                                                     </div>
-                                                     <button onClick={() => updateLesson(idx, 'videoUrl', '')} className="text-red-500 text-[12px] font-bold">Xóa</button>
-                                                  </div>
-                                               ) : (
-                                                 <label className="flex flex-col items-center justify-center w-full h-[100px] border-2 border-dashed border-gray-200 rounded-xl cursor-pointer bg-white hover:border-[#0050b3] hover:bg-blue-50/30 transition-all">
-                                                     <Plus className="text-[#0050b3] mb-1" size={20}/>
-                                                     <p className="text-[12px] text-gray-500">Tải lên video bài học (.mp4)</p>
-                                                     <input type="file" accept="video/*" className="hidden" 
-                                                        onChange={(e) => handleVideoUpload(idx, e.target.files[0])} />
-                                                 </label>
-                                               )}
-                                            </div>
-                                         )}
-
-                                         {/* Tab: Read */}
-                                         {lesson.activeTab === 'read' && (
-                                            <div className="animate-in fade-in duration-300 space-y-3">
-                                               <div className="flex justify-between items-center bg-[#e6f7ff] p-3 rounded-xl border border-blue-100 shadow-sm">
-                                                  <div className="flex items-center gap-2 text-[#0050b3]">
-                                                     <Sparkles size={18} className="animate-pulse" />
-                                                     <span className="text-[13px] font-bold">Trợ lý AI đang sẵn sàng</span>
-                                                  </div>
-                                                  <button 
-                                                     onClick={() => handleAiSummarize(idx)}
-                                                     disabled={lesson.isSummarizing}
-                                                     className="bg-white text-[#0050b3] px-4 py-1.5 rounded-lg text-[12px] font-bold border border-blue-200 hover:bg-blue-50 transition-all flex items-center gap-2 disabled:opacity-50"
-                                                  >
-                                                     {lesson.isSummarizing ? (
-                                                        <><Loader2 size={14} className="animate-spin" /> Đang tóm tắt...</>
-                                                     ) : (
-                                                        <><Sparkles size={14} /> Tóm tắt bằng AI</>
-                                                     )}
-                                                  </button>
-                                               </div>
-                                               <textarea 
-                                                  value={lesson.readingText || ''}
-                                                  onChange={e => updateLesson(idx, 'readingText', e.target.value)}
-                                                  className="w-full bg-white border border-gray-100 p-4 rounded-xl outline-none focus:border-[#0050b3] font-medium text-[14px] text-[#2b3674] h-[150px] resize-none transition-all focus:shadow-md"
-                                                  placeholder="Nhập nội dung văn bản hướng dẫn học tập tại đây..."
-                                               ></textarea>
-                                            </div>
-                                         )}
-
-                                         {/* Tab: Infographic */}
-                                         {lesson.activeTab === 'infographic' && (
-                                            <div className="animate-in fade-in duration-300">
-                                               {lesson.uploading ? (
-                                                 <div className="flex flex-col items-center justify-center py-6 gap-3 text-[#0050b3]">
-                                                    <Loader2 className="animate-spin" size={32} />
-                                                    <p className="font-bold text-[14px]">Đang tải ảnh...</p>
-                                                 </div>
-                                               ) : lesson.infographicUrl ? (
-                                                  <div className="relative rounded-xl overflow-hidden border border-gray-200 aspect-video group">
-                                                     <img src={lesson.infographicUrl} alt="Infographic" className="w-full h-full object-cover" />
-                                                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                                        <button onClick={() => updateLesson(idx, 'infographicUrl', '')} className="bg-red-500 text-white px-4 py-2 rounded-lg font-bold text-[13px] shadow-lg">Xóa ảnh này</button>
-                                                     </div>
-                                                  </div>
-                                               ) : (
-                                                 <label className="flex flex-col items-center justify-center w-full h-[120px] border-2 border-dashed border-gray-200 rounded-xl cursor-pointer bg-white hover:border-[#0050b3] hover:bg-blue-50/30 transition-all">
-                                                     <UploadCloud className="text-[#0050b3] mb-2" size={28}/>
-                                                     <p className="text-[12px] text-gray-400">Tải lên sơ đồ / Infographic (JPG, PNG)</p>
-                                                     <input type="file" accept="image/*" className="hidden" 
-                                                        onChange={(e) => handleInfographicUpload(idx, e.target.files[0])} />
-                                                 </label>
-                                               )}
-                                            </div>
-                                         )}
-                                      </div>
-                                   </div>
-                                ))}
-                             </div>
-                          )}
-                       </div>
-                    </div>
-                  )}
-
-                  {/* STEP 3: QUIZ BUILDER */}
-                  {currentStep === 3 && (
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                       <div className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
-                          <div className="flex justify-between items-center mb-8">
-                             <div>
-                                <h3 className="text-[18px] font-bold text-[#2b3674] flex items-center gap-2">
-                                   <MessageSquare size={20} className="text-[#0050b3]"/>
-                                   3. Cơ sở dữ liệu Câu hỏi
-                                </h3>
-                                <p className="text-[#a3aed1] text-[13px] mt-1">Thiết lập các câu hỏi đánh giá kiến thức sau khóa học</p>
-                             </div>
-                             <div className="flex gap-2">
-                                <button 
-                                  onClick={handleAiGenerateQuestions}
-                                  disabled={isGeneratingQuestions}
-                                  className="flex items-center gap-2 text-[13px] bg-gradient-to-r from-purple-50 to-blue-50 text-[#6f42c1] font-bold px-4 py-2 rounded-xl hover:from-purple-100 hover:to-blue-100 border border-purple-100 transition-all shadow-sm disabled:opacity-50"
-                                >
-                                   {isGeneratingQuestions ? (
-                                      <><Loader2 size={18} className="animate-spin" /> Đang tạo...</>
-                                   ) : (
-                                      <><Sparkles size={18}/> AI gợi ý câu hỏi</>
-                                   )}
-                                </button>
-                                <button onClick={themCauHoi} className="flex items-center gap-2 text-[13px] bg-white text-[#0050b3] font-bold px-4 py-2 rounded-xl hover:bg-gray-50 border border-gray-200 transition-all shadow-sm active:scale-95">
-                                   <Plus size={18}/> Thêm câu hỏi mới
-                                </button>
-                             </div>
-                          </div>
-
-                          {formData.cauHois.length === 0 ? (
-                             <div className="flex flex-col items-center justify-center py-20 text-center border-2 border-dashed border-gray-100 rounded-2xl bg-gray-50/30">
-                               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4 text-gray-300">
-                                  <MessageSquare size={32} />
-                               </div>
-                               <p className="text-gray-500 font-bold">Chưa có câu hỏi nào</p>
-                               <p className="text-gray-400 text-[13px] mt-1">Bắt đầu bằng cách thêm câu hỏi kiểm tra đầu tiên</p>
-                             </div>
-                          ) : (
-                             <div className="space-y-8">
-                                {formData.cauHois.map((ch, chIdx) => (
-                                   <div key={chIdx} className="relative group bg-white">
-                                      {/* Question Header */}
-                                      <div className="flex items-start gap-4 mb-4">
-                                         <div className="w-8 h-8 bg-[#0050b3] text-white rounded-lg flex items-center justify-center font-bold shrink-0 mt-1">
-                                            {chIdx + 1}
-                                         </div>
-                                         <div className="flex-1 space-y-4">
-                                            <div className="relative">
-                                               <textarea
-                                                  value={ch.text}
-                                                  onChange={e => capNhatCauHoi(chIdx, 'text', e.target.value)}
-                                                  className="w-full bg-[#f8f9fc] border border-gray-200 p-3 rounded-xl outline-none focus:border-[#0050b3] focus:bg-white font-medium text-[15px] text-[#2b3674] min-h-[40px] resize-none transition-all"
-                                                  placeholder="Nhập nội dung câu hỏi tại đây..."
-                                                  rows={1}
-                                               />
-                                               <button onClick={() => xoaCauHoi(chIdx)} className="absolute -right-10 top-2 p-2 text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100">
-                                                  <Trash2 size={18}/>
-                                               </button>
-                                            </div>
-
-                                            <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-                                               <div className="flex items-center gap-3">
-                                                  <span className="text-[12px] font-bold text-[#a3aed1] uppercase tracking-wider">Loại:</span>
-                                                  <select 
-                                                     className="bg-[#f0f5ff] text-[#0050b3] font-bold text-[12px] px-3 py-1.5 rounded-lg border-0 outline-none focus:ring-2 ring-[#0050b3]/20"
-                                                     value={ch.type || 'SINGLE_CHOICE'}
-                                                     onChange={e => capNhatCauHoi(chIdx, 'type', e.target.value)}
-                                                  >
-                                                     <option value="SINGLE_CHOICE">Trắc nghiệm (1 ý)</option>
-                                                     <option value="MULTIPLE_CHOICE">Chọn nhiều ý</option>
-                                                     <option value="TRUE_FALSE">Đúng / Sai</option>
-                                                  </select>
-                                               </div>
-
-                                               <div className="flex items-center gap-3">
-                                                  <span className="text-[12px] font-bold text-[#a3aed1] uppercase tracking-wider">Độ khó:</span>
-                                                  <div className="flex gap-2">
-                                                     {['Dễ', 'Trung Bình', 'Khó'].map(level => (
-                                                        <button
-                                                           key={level}
-                                                           onClick={() => capNhatCauHoi(chIdx, 'difficulty', level)}
-                                                           className={`flex items-center gap-2 px-3 py-1 rounded-lg text-[12px] font-bold transition-all border ${
-                                                              ch.difficulty === level 
-                                                              ? 'bg-[#0050b3] text-white border-[#0050b3]' 
-                                                              : 'bg-white text-gray-400 border-gray-100 hover:border-gray-300 shadow-sm'
-                                                           }`}
-                                                        >
-                                                           <div className={`w-2 h-2 rounded-full ${
-                                                              level === 'Dễ' ? 'bg-green-500' :
-                                                              level === 'Trung Bình' ? 'bg-amber-500' : 'bg-red-500'
-                                                           } ${ch.difficulty === level ? 'ring-2 ring-white/50' : ''}`} />
-                                                           {level}
-                                                        </button>
-                                                     ))}
-                                                  </div>
-                                               </div>
-                                                <div className="flex items-center gap-3">
-                                                   <span className="text-[12px] font-bold text-[#a3aed1] uppercase tracking-wider">Bài học:</span>
-                                                   <select 
-                                                      className="bg-[#f0f5ff] text-[#0050b3] font-bold text-[12px] px-3 py-1.5 rounded-lg border-0 outline-none focus:ring-2 ring-[#0050b3]/20"
-                                                      value={ch.lessonIndex ?? 0}
-                                                      onChange={e => capNhatCauHoi(chIdx, 'lessonIndex', parseInt(e.target.value))}
-                                                   >
-                                                      {formData.lessons.length === 0 ? (
-                                                         <option value="0">Chưa có bài học</option>
-                                                      ) : (
-                                                         formData.lessons.map((ls, idx) => (
-                                                            <option key={idx} value={idx}>Bài ${idx + 1}: ${ls.title || 'Không tên'}</option>
-                                                         ))
-                                                      )}
-                                                   </select>
-                                                </div>
-                                            </div>
-                                         </div>
-                                      </div>
-
-                                      {/* Options Grid */}
-                                      <div className="pl-12 grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-                                         {ch.options.map((da, daIdx) => (
-                                            <div key={daIdx} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${da.isCorrect ? 'border-green-500 bg-green-50/30' : 'border-gray-100 bg-[#f9fbfd] hover:bg-white hover:border-gray-300'}`}>
-                                               <button
-                                                  onClick={() => capNhatDapAn(chIdx, daIdx, 'isCorrect', true)}
-                                                  disabled={ch.type === 'TRUE_FALSE'}
-                                                  className={`w-5 h-5 border-2 flex items-center justify-center shrink-0 transition-all ${
-                                                     ch.type === 'MULTIPLE_CHOICE' ? 'rounded-md' : 'rounded-full'
-                                                  } ${da.isCorrect ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300 bg-white'}`}
-                                               >
-                                                  {da.isCorrect && <Check size={12} strokeWidth={4}/>}
-                                               </button>
-                                               <input
-                                                  type="text"
-                                                  value={da.text}
-                                                  onChange={e => capNhatDapAn(chIdx, daIdx, 'text', e.target.value)}
-                                                  className="flex-1 bg-transparent border-0 outline-none text-[14px] font-medium text-[#2b3674] placeholder:text-gray-300"
-                                                  placeholder={`Phương án ${String.fromCharCode(65 + daIdx)}...`}
-                                               />
-                                            </div>
-                                         ))}
-                                      </div>
-                                      
-                                      {/* Separator */}
-                                      {chIdx < formData.cauHois.length - 1 && (
-                                        <div className="h-px bg-gray-100 w-full my-10"></div>
-                                      )}
-                                   </div>
-                                ))}
-                             </div>
-                          )}
-                       </div>
-                    </div>
-                  )}
-               </div>
-
-               <div className="p-6 border-t bg-white shrink-0 flex justify-between items-center rounded-b-2xl px-10">
-                  <div className="text-[#a3aed1] text-[13px] font-medium uppercase tracking-widest">
-                     Bước {currentStep} / 3
-                  </div>
-                  
-                  <div className="flex gap-4">
-                     {currentStep > 1 && (
-                        <button 
-                           onClick={() => setCurrentStep(prev => prev - 1)}
-                           className="px-6 py-2.5 text-[#2b3674] font-bold rounded-xl border-2 border-gray-100 hover:bg-gray-50 transition-all flex items-center gap-2"
-                        >
-                           <ArrowLeft size={18} /> Quay lại
-                        </button>
-                     )}
-
-                     {currentStep < 3 ? (
-                        <button 
-                           onClick={() => {
-                              if (currentStep === 1 && !formData.title) {
-                                 alert("Vui lòng nhập tên khóa học!");
-                                 return;
-                              }
-                              setCurrentStep(prev => prev + 1);
-                           }}
-                           className="px-8 py-2.5 bg-[#0050b3] text-white font-bold rounded-xl shadow-lg hover:bg-[#003a8c] transition-all flex items-center gap-2 active:scale-95"
-                        >
-                           Tiếp tục
-                        </button>
-                     ) : (
-                        <button 
-                           disabled={savingCourse} 
-                           onClick={handleSaveCourse} 
-                           className="px-8 py-2.5 bg-[#52c41a] text-white font-black rounded-xl shadow-lg hover:bg-[#389e0d] transition-all flex items-center gap-2 active:scale-95 disabled:bg-gray-300"
-                        >
-                           {savingCourse ? <Loader2 className="animate-spin" size={20}/> : <CheckCircle2 size={20}/>}
-                           HOÀN TẤT & LƯU KHÓA HỌC
-                        </button>
-                     )}
-                  </div>
-               </div>
-            </div>
-         </div>
-      )}
-
-      {/* --- ADD CATEGORY MODAL --- */}
-      {isCatModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09152b]/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[500px] mx-4 overflow-hidden">
-            <div className="bg-[#0050b3] p-5 flex justify-between items-center text-white">
-              <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <LayoutDashboard size={20}/> 
-                  {isCatEditMode ? 'Cập Nhật Danh Mục' : 'Tạo Danh Mục Mới'}
-                </h2>
-                <p className="text-blue-100 text-[13px] opacity-80 mt-1">Phân loại lĩnh vực đào tạo cho công nhân</p>
+      {/* MODALS SECTION */}
+      {isUploading && (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#09152b] bg-opacity-80 backdrop-blur-md">
+           <div className="w-[400px]">
+              <div className="text-center mb-6">
+                 <Loader2 className="animate-spin text-white mx-auto mb-4" size={48}/>
+                 <p className="text-white font-black text-xl mb-1 tracking-tight">{uploadProgress}</p>
+                 <p className="text-blue-200 text-sm font-medium">Vui lòng không đóng cửa sổ này hệ thống đang xử lý tệp của bạn</p>
               </div>
-              <button onClick={() => setIsCatModalOpen(false)} className="hover:bg-white/20 p-2 rounded-full transition-colors"><X size={22}/></button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-[13px] font-bold text-[#a3aed1] mb-1">Tên Danh Mục *</label>
-                <input
-                  type="text"
-                  value={catForm.name}
-                  onChange={e => setCatForm({...catForm, name: e.target.value})}
-                  className="w-full border p-2.5 rounded-lg outline-none focus:border-[#0050b3] bg-[#f9fbfd] font-medium"
-                  placeholder="VD: Kỹ Năng Số, An Toàn Lao Động..."
-                />
-              </div>
-              <div>
-                <label className="block text-[13px] font-bold text-[#a3aed1] mb-1">Mô Tả</label>
-                <textarea
-                  value={catForm.description}
-                  onChange={e => setCatForm({...catForm, description: e.target.value})}
-                  className="w-full border p-2.5 rounded-lg outline-none focus:border-[#0050b3] bg-[#f9fbfd] h-[80px] resize-none"
-                  placeholder="Mô tả ngắn gọn về lĩnh vực này..."
-                />
-              </div>
-              <div>
-                <label className="block text-[13px] font-bold text-[#a3aed1] mb-1">Danh Mục Cha (nếu là Danh mục con)</label>
-                <select
-                  value={catForm.parentCategoryId}
-                  onChange={e => setCatForm({...catForm, parentCategoryId: e.target.value})}
-                  className="w-full border p-2.5 rounded-lg outline-none focus:border-[#0050b3] bg-[#f9fbfd]"
-                >
-                  <option value="">— Không có (Danh mục gốc) —</option>
-                  {categories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="p-5 border-t bg-[#f9fbfd] flex justify-end gap-3 rounded-b-2xl">
-              <button onClick={() => setIsCatModalOpen(false)} className="px-5 py-2 text-gray-500 hover:bg-gray-100 rounded-lg font-medium transition-colors">
-                Hủy
-              </button>
-              <button
-                disabled={savingCat}
-                onClick={handleSaveCategory}
-                className="px-6 py-2 bg-[#0050b3] text-white font-bold rounded-lg shadow-md hover:bg-[#003a8c] transition-colors flex items-center gap-2"
-              >
-                {savingCat ? <Loader2 className="animate-spin" size={18}/> : <Plus size={18}/>}
-                Lưu Danh Mục
-              </button>
-            </div>
-          </div>
+              <Progress 
+                percent={percent} 
+                strokeColor={{ '0%': '#108ee9', '100%': '#87d068' }} 
+                status="active" 
+                strokeWidth={12}
+                format={p => <span className="text-white font-black">{p}%</span>}
+              />
+           </div>
         </div>
       )}
+
+      {/* COURSE MODAL */}
+      <Modal
+        title={<div className="flex items-center gap-3 text-xl font-black py-4 px-2 tracking-tight text-[#1b2559]"><div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-[#0050b3]"><BookOpen size={20}/></div> {isEditMode ? 'CẬP NHẬT LỘ TRÌNH' : 'KHỞI TẠO LỘ TRÌNH MỚI'}</div>}
+        open={isModalOpen}
+        onCancel={() => setIsModalOpen(false)}
+        width={1100}
+        footer={[
+          <Button key="cancel" onClick={() => setIsModalOpen(false)} className="rounded-xl px-10 h-12 font-bold border-2">Hủy Bỏ</Button>,
+          <Button key="save" type="primary" onClick={handleSaveCourse} loading={savingCourse} className="rounded-xl px-10 h-12 font-black bg-[#0050b3] shadow-lg shadow-blue-200 uppercase tracking-wider">Lưu Tất Cả Thay Đổi</Button>
+        ]}
+        destroyOnHidden={true}
+        styles={{ body: { padding: '10px 0 20px 0' } }}
+      >
+        <div className="px-10">
+          <Tabs 
+            defaultActiveKey="1" 
+            className="curriculum-tabs"
+            items={[
+              {
+                key: '1',
+                label: <div className="flex items-center gap-2 px-6 py-2 font-black uppercase text-[12px] tracking-widest"><Settings size={16}/><span>Tổng quan & Thiết lập</span></div>,
+                children: (
+                  <div className="space-y-6 animate-in fade-in duration-300 pt-6 px-4 max-h-[550px] overflow-y-auto">
+                    <Row gutter={24}>
+                      <Col span={10}>
+                         <div className="aspect-video bg-[#f8f9ff] border-2 border-dashed border-[#d9e3f1] rounded-[32px] flex flex-col items-center justify-center relative overflow-hidden group cursor-pointer transition-all hover:bg-blue-50 hover:border-blue-300">
+                            {formData.imageUrl ? (
+                               <img src={formData.imageUrl} className="w-full h-full object-cover" alt="" />
+                            ) : (
+                               <div className="text-center p-8">
+                                  <UploadCloud size={48} className="text-[#0050b3] mx-auto mb-3 opacity-20" />
+                                  <p className="text-[14px] font-black text-[#0050b3]">TẢI ẢNH ĐẠI DIỆN</p>
+                                  <p className="text-[11px] text-[#a3aed1] font-medium mt-1 uppercase tracking-wider">Tỷ lệ 16:9 . JPG / PNG</p>
+                               </div>
+                            )}
+                            <input type="file" onChange={e => handleFileUpload(e, 'image', 'course')} className="absolute inset-0 opacity-0 cursor-pointer" />
+                         </div>
+                      </Col>
+                      <Col span={14}>
+                         <div className="space-y-5 px-4">
+                            <div>
+                               <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Tên Lộ Trình Đào Tạo *</label>
+                               <Input 
+                                 size="large" 
+                                 value={formData.title} 
+                                 onChange={e => setFormData({...formData, title: e.target.value})} 
+                                 placeholder="Nhập tên khóa học thật ấn tượng..." 
+                                 className="rounded-2xl border-2 hover:border-[#0050b3] focus:border-[#0050b3] font-black text-lg h-14"
+                               />
+                            </div>
+                            <Row gutter={16}>
+                               <Col span={12}>
+                                  <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Lĩnh Vực</label>
+                                  <Select 
+                                    className="w-full curriculum-select h-12" 
+                                    value={formData.category} 
+                                    onChange={v => setFormData({...formData, category: v})} 
+                                    options={categories.map(c => ({ value: c.id, label: c.name }))}
+                                    placeholder="Chọn danh mục..."
+                                  />
+                               </Col>
+                               <Col span={12}>
+                                  <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Cấp Độ Người Học</label>
+                                  <Select 
+                                    className="w-full curriculum-select h-12" 
+                                    value={formData.level} 
+                                    onChange={v => setFormData({...formData, level: v})} 
+                                    options={[{value:'Cơ bản', label:'Cơ bản'}, {value:'Thực hành', label:'Thực hành'}, {value:'Nâng cao', label:'Nâng cao'}]} 
+                                  />
+                               </Col>
+                            </Row>
+                         </div>
+                      </Col>
+                    </Row>
+                    <div className="px-4">
+                       <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Mô Tả Lộ Trình (AI Sẽ Dùng Để Gợi Ý)</label>
+                       <Input.TextArea 
+                         rows={6} 
+                         value={formData.description} 
+                         onChange={e => setFormData({...formData, description: e.target.value})} 
+                         placeholder="Khóa học này dạy điều gì cho công nhân? Mục tiêu cuối cùng là gì?..." 
+                         className="rounded-3xl border-2 p-5 font-medium leading-relaxed"
+                       />
+                    </div>
+                  </div>
+                )
+              },
+              {
+                key: '2',
+                label: <div className="flex items-center gap-2 px-6 py-2 font-black uppercase text-[12px] tracking-widest"><Video size={16}/><span>Hệ thống Bài giảng</span></div>,
+                children: (
+                  <div className="px-4 space-y-6 max-h-[550px] overflow-y-auto relative pt-4">
+                     <div className="flex justify-between items-center bg-white p-6 rounded-[32px] border border-blue-100 mb-8 sticky -top-5 z-20 shadow-lg shadow-blue-500/5">
+                        <div>
+                           <h4 className="text-xl font-black text-[#1b2559]">Quản lý cấu trúc bài giảng</h4>
+                           <p className="text-[13px] text-[#0050b3] font-bold">Thứ tự bài học sẽ hiển thị đúng như trong lộ trình này.</p>
+                        </div>
+                        <button onClick={addLesson} className="flex items-center gap-2 bg-[#0050b3] text-white px-8 py-3 rounded-2xl font-black shadow-lg shadow-blue-200 hover:scale-105 transition-transform"><Plus size={18}/> THÊM BÀI MỚI</button>
+                     </div>
+                     
+                     <div className="space-y-10 pb-20">
+                        {(formData.lessons || []).map((ls, idx) => (
+                           <div key={idx} className="bg-white border-2 border-gray-100 rounded-[40px] p-8 shadow-sm relative group hover:border-blue-200 hover:shadow-xl hover:shadow-blue-500/5 transition-all">
+                              <div className="relative z-10">
+                                 <div className="flex justify-between items-start mb-6">
+                                    <div className="flex items-center gap-4">
+                                       <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-200">{idx + 1}</div>
+                                       <div>
+                                          <Input 
+                                            value={ls.title} 
+                                            onChange={e => updateLesson(idx, 'title', e.target.value)} 
+                                            className="font-black text-xl border-none p-0 focus:ring-0 bg-transparent w-[500px]" 
+                                            placeholder="Tên bài học (VD: Quy định về an toàn điện)..."
+                                          />
+                                          <div className="text-[11px] text-[#a3aed1] uppercase tracking-widest font-black mt-1">MODULE {idx + 1} | BÀI GIẢNG CHÍNH</div>
+                                       </div>
+                                    </div>
+                                    <button onClick={() => setFormData({...formData, lessons: formData.lessons.filter((_, i) => i !== idx)})} className="p-2.5 bg-red-50 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all"><Trash2 size={20}/></button>
+                                 </div>
+                                 
+                                 <Row gutter={24}>
+                                    <Col span={10}>
+                                       <div className="bg-gray-50/50 p-6 rounded-[28px] border border-gray-100 h-full">
+                                          <div className="flex items-center gap-2 mb-4">
+                                             <PlayCircle className="text-[#0050b3]" size={18}/>
+                                             <span className="text-[12px] font-black uppercase tracking-widest">Nội dung Video</span>
+                                          </div>
+                                          
+                                          {ls.videoUrl ? (
+                                             <div className="aspect-video bg-black rounded-2xl overflow-hidden relative mb-4 ring-4 ring-blue-50/50 group/vid">
+                                                <video src={ls.videoUrl} className="w-full h-full object-cover opacity-80" />
+                                                <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover/vid:opacity-100 transition-opacity">
+                                                   <PlayCircle className="text-white" size={48} />
+                                                </div>
+                                                <button onClick={() => updateLesson(idx, 'videoUrl', '')} className="absolute top-2 right-2 bg-white/20 hover:bg-red-500 p-2 rounded-full text-white backdrop-blur-md transition-all"><X size={14}/></button>
+                                             </div>
+                                          ) : (
+                                             <div className="aspect-video bg-[#f8f9ff] border-2 border-dashed border-blue-100 rounded-2xl flex flex-col items-center justify-center mb-4 transition-all hover:bg-blue-50 cursor-pointer relative group/upload">
+                                                <Video size={40} className="text-[#0050b3] opacity-20 mb-2 group-hover/upload:scale-110 transition-transform" />
+                                                <p className="text-[11px] font-black text-[#0050b3] uppercase tracking-widest">Chưa có video</p>
+                                                <input type="file" accept="video/*" onChange={e => handleFileUpload(e, 'video', 'lesson', idx)} className="absolute inset-0 opacity-0 cursor-pointer" />
+                                             </div>
+                                          )}
+                                          
+                                          <div className="space-y-3">
+                                             <Input 
+                                               prefix={<Video size={14} className="text-[#a3aed1]"/>}
+                                               placeholder="URL Video (Youtube, Cloudinary...)" 
+                                               value={ls.videoUrl}
+                                               onChange={e => updateLesson(idx, 'videoUrl', e.target.value)}
+                                               className="rounded-xl font-medium border-gray-100"
+                                             />
+                                             <div className="relative">
+                                                <button className="w-full bg-[#0050b3] text-white py-3 rounded-xl font-black text-[12px] flex items-center justify-center gap-2 shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all uppercase tracking-wider">
+                                                   <UploadCloud size={16}/> TẢI VIDEO LÊN MÁY
+                                                </button>
+                                                <input type="file" accept="video/*" onChange={e => handleFileUpload(e, 'video', 'lesson', idx)} className="absolute inset-0 opacity-0 cursor-pointer" />
+                                             </div>
+                                          </div>
+                                       </div>
+                                    </Col>
+                                    <Col span={14}>
+                                       <div className="h-full flex flex-col">
+                                          <div className="flex items-center gap-2 mb-4">
+                                             <FileText className="text-[#0050b3]" size={18}/>
+                                             <span className="text-[12px] font-black uppercase tracking-widest">Tài liệu đọc nội bộ</span>
+                                          </div>
+                                          <Input.TextArea 
+                                             rows={11}
+                                             value={ls.content}
+                                             onChange={e => updateLesson(idx, 'content', e.target.value)}
+                                             placeholder="Nhập nội dung giảng dạy bằng văn bản tại đây..."
+                                             className="rounded-3xl border-gray-100 p-6 font-medium leading-relaxed bg-[#fbfcff] focus:bg-white transition-all flex-1"
+                                          />
+                                       </div>
+                                    </Col>
+                                 </Row>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
+                  </div>
+                )
+              },
+              {
+                key: '3',
+                label: <div className="flex items-center gap-2 px-6 py-2 font-black uppercase text-[12px] tracking-widest"><GraduationCap size={16}/><span>Ngân hàng Quiz & Câu hỏi</span></div>,
+                children: (
+                  <div className="pt-6 px-4 space-y-6 max-h-[550px] overflow-y-auto pb-10">
+                     <div className="flex justify-between items-center bg-[#f8f9ff] p-5 rounded-3xl border border-blue-50 mb-4">
+                        <div>
+                           <h4 className="text-lg font-black text-[#1b2559]">Bộ câu hỏi lộ trình</h4>
+                           <p className="text-[13px] text-[#0050b3] font-bold">Thêm các quiz test để đảm bảo học viên nắm vững kiến thức.</p>
+                        </div>
+                        <button onClick={addQuiz} className="flex items-center gap-2 bg-[#0050b3] text-white px-6 py-2.5 rounded-2xl font-black shadow-lg shadow-blue-100"><Plus size={18}/> THÊM BỘ QUIZ</button>
+                     </div>
+
+                     {(formData.quizzes || []).map((qz, qzIdx) => (
+                       <div key={qzIdx} className="bg-gray-50/50 p-8 rounded-[40px] border-2 border-dashed border-gray-200 mb-8">
+                          <div className="flex justify-between items-center mb-8 pb-4 border-b border-gray-200 border-dashed">
+                             <div className="flex items-center gap-4">
+                                <div className="p-3 bg-white rounded-2xl shadow-sm text-[#0050b3]"><LayoutDashboard size={20}/></div>
+                                <div>
+                                   <Input 
+                                     value={qz.title} 
+                                     onChange={e => {
+                                        const nQ = [...formData.quizzes]; 
+                                        nQ[qzIdx].title = e.target.value; 
+                                        setFormData({...formData, quizzes: nQ});
+                                     }}
+                                     className="font-black text-xl border-none p-0 focus:ring-0 bg-transparent w-[400px]" 
+                                     placeholder="Tên bộ quiz..."
+                                   />
+                                   <div className="text-[11px] text-[#a3aed1] uppercase tracking-widest font-black mt-1">TỔNG {(qz.questions || []).length} CÂU HỎI TRONG BỘ</div>
+                                </div>
+                             </div>
+                             <div className="flex gap-2">
+                                <button onClick={() => addQuestion(qzIdx)} className="bg-white text-[#0050b3] border border-blue-100 px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-blue-50 transition-all shadow-sm"><Plus size={16}/> Thêm câu hỏi</button>
+                                <button onClick={() => setFormData({...formData, quizzes: formData.quizzes.filter((_, i) => i !== qzIdx)})} className="p-2.5 bg-white text-red-500 border border-red-50 rounded-xl hover:bg-red-50 transition-all shadow-sm"><Trash2 size={20}/></button>
+                             </div>
+                          </div>
+
+                          <div className="space-y-6">
+                             {(qz.questions || []).map((q, qIdx) => (
+                               <Collapse key={qIdx} className="bg-white rounded-[24px] overflow-hidden border-none shadow-sm hover:shadow-md transition-shadow">
+                                  <Collapse.Panel header={<div className="flex items-center gap-3 font-black text-[#1b2559] py-1"><span>{qIdx + 1}.</span> <span className="line-clamp-1">{q.text || "Đang soạn thảo câu hỏi..."}</span> {q.type === 'MULTIPLE_CHOICE' && <Badge status="processing" text="Nhiều đáp án" className="ml-2 font-bold opacity-60"/>}</div>} key="1">
+                                     <div className="p-2 space-y-5 animate-in slide-in-from-top-2">
+                                        <div>
+                                           <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Nội dung câu hỏi</label>
+                                           <Input.TextArea 
+                                             value={q.text} 
+                                             onChange={e => updateQuestion(qzIdx, qIdx, 'text', e.target.value)}
+                                             rows={3} 
+                                             className="rounded-2xl font-bold text-md border-gray-100 p-4"
+                                             placeholder="Ví dụ: Đâu là quy tắc vàng khi làm việc tại xưởng cơ khí?"
+                                           />
+                                        </div>
+
+                                        <Row gutter={16}>
+                                           <Col span={8}>
+                                              <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Loại câu hỏi</label>
+                                              <Select 
+                                                 className="w-full curriculum-select"
+                                                 value={q.type}
+                                                 onChange={v => updateQuestion(qzIdx, qIdx, 'type', v)}
+                                                 options={[{value:'SINGLE_CHOICE', label:'Một đáp án đúng'}, {value:'MULTIPLE_CHOICE', label:'Nhiều đáp án đúng'}]}
+                                              />
+                                           </Col>
+                                           <Col span={8}>
+                                              <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Gắn với bài giảng</label>
+                                              <Select 
+                                                 className="w-full curriculum-select"
+                                                 value={q.lessonIndex}
+                                                 onChange={v => updateQuestion(qzIdx, qIdx, 'lessonIndex', v)}
+                                                 options={(formData.lessons || []).map((l, i) => ({ value: i, label: `Bài ${i+1}: ${l.title || 'Bài học mới'}` }))}
+                                              />
+                                           </Col>
+                                           <Col span={8}>
+                                              <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Độ khó</label>
+                                              <Select 
+                                                 className="w-full curriculum-select"
+                                                 value={q.difficulty}
+                                                 onChange={v => updateQuestion(qzIdx, qIdx, 'difficulty', v)}
+                                                 options={[{value:'EASY', label:'Dễ'}, {value:'MEDIUM', label:'Trung bình'}, {value:'HARD', label:'Khó'}]}
+                                              />
+                                           </Col>
+                                        </Row>
+
+                                        <div>
+                                           <div className="flex justify-between items-center mb-4 pt-4 border-t border-dashed">
+                                              <span className="text-[12px] font-black uppercase tracking-widest text-[#0050b3]">Danh sách các phương án</span>
+                                              <button 
+                                                onClick={() => {
+                                                   const nQ = [...formData.quizzes];
+                                                   nQ[qzIdx].questions[qIdx].options.push({ text: '', isCorrect: false, explanation: '' });
+                                                   setFormData({...formData, quizzes: nQ});
+                                                }}
+                                                className="text-[#0050b3] font-black text-[12px] flex items-center gap-1 hover:underline"
+                                              ><Plus size={14}/> THÊM PHƯƠNG ÁN</button>
+                                           </div>
+                                           <div className="space-y-3">
+                                              {(q.options || []).map((opt, oIdx) => (
+                                                <div key={oIdx} className="flex gap-4 items-center bg-gray-50/70 p-4 rounded-2xl border border-gray-100 group/ans hover:border-blue-100 hover:bg-white transition-all">
+                                                   <div className="shrink-0">
+                                                      {q.type === 'MULTIPLE_CHOICE' ? (
+                                                        <Checkbox 
+                                                          checked={opt.isCorrect} 
+                                                          onChange={e => {
+                                                            const nQ = [...formData.quizzes];
+                                                            nQ[qzIdx].questions[qIdx].options[oIdx].isCorrect = e.target.checked;
+                                                            setFormData({...formData, quizzes: nQ});
+                                                          }} 
+                                                          className="curriculum-check"
+                                                        />
+                                                      ) : (
+                                                        <Radio 
+                                                          checked={opt.isCorrect} 
+                                                          onClick={() => {
+                                                            const nQ = [...formData.quizzes];
+                                                            nQ[qzIdx].questions[qIdx].options.forEach((o, i) => o.isCorrect = i === oIdx);
+                                                            setFormData({...formData, quizzes: nQ});
+                                                          }}
+                                                          className="curriculum-radio"
+                                                        />
+                                                      )}
+                                                   </div>
+                                                   <Input 
+                                                     value={opt.text} 
+                                                     onChange={e => updateOption(qzIdx, qIdx, oIdx, 'text', e.target.value)} 
+                                                     className="flex-1 font-bold border-none bg-transparent focus:bg-gray-50 p-2 rounded-xl transition-all"
+                                                     placeholder="Nội dung phương án trả lời..."
+                                                   />
+                                                   <button 
+                                                     onClick={() => {
+                                                       const nQ = [...formData.quizzes];
+                                                       nQ[qzIdx].questions[qIdx].options = nQ[qzIdx].questions[qIdx].options.filter((_, i) => i !== oIdx);
+                                                       setFormData({...formData, quizzes: nQ});
+                                                     }}
+                                                     className="opacity-0 group-hover/ans:opacity-100 transition-opacity p-2 text-gray-300 hover:text-red-500"
+                                                   ><X size={16}/></button>
+                                                </div>
+                                              ))}
+                                           </div>
+                                        </div>
+                                     </div>
+                                  </Collapse.Panel>
+                               </Collapse>
+                             ))}
+                          </div>
+                       </div>
+                     ))}
+                  </div>
+                )
+              }
+            ]}
+          />
+        </div>
+      </Modal>
+
+      {/* COURSE CATEGORY MODAL */}
+      <Modal
+        title={<div className="flex items-center gap-3 text-xl font-black py-4 px-2 tracking-tight text-[#1b2559]"><div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-[#1890ff]"><Filter size={20}/></div> {isCourseCatEditMode ? 'CẬP NHẬT DANH MỤC LỘ TRÌNH' : 'THÊM DANH MỤC LỘ TRÌNH MỚI'}</div>}
+        open={isCourseCatModalOpen}
+        onCancel={() => setIsCourseCatModalOpen(false)}
+        onOk={handleSaveCourseCategory}
+        okText="Lưu lại"
+        cancelText="Hủy"
+        destroyOnHidden={true}
+      >
+        <div className="py-2 space-y-6">
+           <div>
+              <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Tên Danh Mục Lộ trình *</label>
+              <Input 
+                size="large" 
+                value={courseCatForm.name} 
+                onChange={e => setCourseCatForm({...courseCatForm, name: e.target.value})}
+                placeholder="VD: Kỹ Thuật, Cơ Khí, May Mặc..." 
+                className="rounded-2xl border-2 font-black h-12"
+              />
+           </div>
+           <div>
+              <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Mô Tả</label>
+              <Input.TextArea 
+                rows={4} 
+                value={courseCatForm.description} 
+                onChange={e => setCourseCatForm({...courseCatForm, description: e.target.value})}
+                className="rounded-2xl border-2 font-medium"
+              />
+           </div>
+           <Row gutter={16}>
+              <Col span={14}>
+                 <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Danh Mục Cha (Nên có)</label>
+                 <Select 
+                   className="w-full curriculum-select h-12" 
+                   value={courseCatForm.parentCategoryId} 
+                   onChange={v => setCourseCatForm({...courseCatForm, parentCategoryId: v})} 
+                   options={categories.filter(c => c.id !== editingCourseCatId).map(c => ({ value: c.id, label: c.name }))}
+                   placeholder="Chọn danh mục gốc..."
+                   allowClear
+                 />
+              </Col>
+              <Col span={10}>
+                 <label className="block text-[11px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Trạng Thái</label>
+                 <Select 
+                   className="w-full curriculum-select h-12" 
+                   value={courseCatForm.status} 
+                   onChange={v => setCourseCatForm({...courseCatForm, status: v})} 
+                   options={[{value:'active', label:'Hoạt động'}, {value:'locked', label:'Khóa ẩn'}]}
+                 />
+              </Col>
+           </Row>
+        </div>
+      </Modal>
+
+      <style>{`
+        .curriculum-tabs .ant-tabs-nav::before { border: none !important; }
+        .curriculum-tabs .ant-tabs-ink-bar { background: #0050b3 !important; height: 3px !important; border-radius: 3px; }
+        .curriculum-tabs .ant-tabs-tab { padding: 8px 0 !important; margin: 0 16px 0 0 !important; opacity: 0.5; transition: all 0.3s; }
+        .curriculum-tabs .ant-tabs-tab-active { opacity: 1 !important; }
+        .curriculum-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: #1b2559 !important; font-weight: 900 !important; }
+        
+        .curriculum-select .ant-select-selector { border-radius: 12px !important; border: 2px solid #f0f0f0 !important; font-weight: 700 !important; color: #1b2559 !important; }
+        .curriculum-select .ant-select-selector:hover { border-color: #0050b3 !important; }
+        
+        .curriculum-radio .ant-radio-inner { width: 22px !important; height: 22px !important; border-width: 2px !important; }
+        .curriculum-check .ant-checkbox-inner { width: 22px !important; height: 22px !important; border-width: 2px !important; border-radius: 6px !important; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+      `}</style>
     </div>
   );
 };

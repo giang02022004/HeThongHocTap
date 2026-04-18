@@ -2,6 +2,7 @@ package com.creativequiz.security;
 
 import com.creativequiz.security.jwt.AuthEntryPointJwt;
 import com.creativequiz.security.jwt.AuthTokenFilter;
+import com.creativequiz.security.jwt.CustomAccessDeniedHandler;
 import com.creativequiz.security.services.UserDetailsServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,9 @@ public class WebSecurityConfig {
 
   @Autowired
   private AuthEntryPointJwt unauthorizedHandler;
+
+  @Autowired
+  private CustomAccessDeniedHandler accessDeniedHandler;
 
   @Bean
   public AuthTokenFilter authenticationJwtTokenFilter() {
@@ -75,12 +79,18 @@ public class WebSecurityConfig {
   public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
     http.csrf(csrf -> csrf.disable())
         .cors(Customizer.withDefaults())
-        .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
+        .exceptionHandling(exception -> exception
+            .authenticationEntryPoint(unauthorizedHandler)
+            .accessDeniedHandler(accessDeniedHandler)
+        )
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> 
           auth.requestMatchers("/api/auth/**").permitAll()
+              .requestMatchers("/api/courses/**").permitAll()
               .requestMatchers("/api/test/**").permitAll()
               .requestMatchers("/h2-console/**").permitAll()
+              .requestMatchers("/api/ai/**").permitAll() // Tạm thời để permitAll để bạn test AI dễ dàng hơn
+              .requestMatchers("/api/categories/**").permitAll()
               .anyRequest().authenticated()
         );
     

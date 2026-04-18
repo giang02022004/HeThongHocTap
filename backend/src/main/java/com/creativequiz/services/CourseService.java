@@ -3,6 +3,8 @@ package com.creativequiz.services;
 import com.creativequiz.models.*;
 import com.creativequiz.payload.request.CourseRequest;
 import com.creativequiz.repository.CourseRepository;
+import com.creativequiz.repository.UserRepository;
+import com.creativequiz.repository.EnrollmentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,10 +31,10 @@ public class CourseService {
 
 
     @Autowired
-    private com.creativequiz.repository.UserRepository userRepository;
+    private UserRepository userRepository;
 
     @Autowired
-    private com.creativequiz.repository.EnrollmentRepository enrollmentRepository;
+    private EnrollmentRepository enrollmentRepository;
 
     public List<Course> getAllActiveCourses() {
         return courseRepository.findAllActive();

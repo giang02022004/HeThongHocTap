@@ -37,11 +37,26 @@ public class User {
     @Column(name = "ky_nang", columnDefinition = "TEXT")
     private String skills;
 
+    @Column(name = "cong_viec")
+    private String job;
+
+    @Column(name = "muc_tieu", columnDefinition = "TEXT")
+    private String goals;
+
+    @Column(name = "phong_cach_hoc")
+    private String learningStyle;
+
+    @Column(name = "tom_tat_hanh_vi", columnDefinition = "TEXT")
+    private String behaviorSummary;
+
     @Column(name = "trang_thai")
     private String status = "hoat_dong";
 
     @Column(name = "avatar", columnDefinition = "TEXT")
     private String avatar;
+
+    @Column(name = "ai_roadmap", columnDefinition = "TEXT")
+    private String aiRoadmap;
 
     @Column(name = "ngay_tao", insertable = false, updatable = false)
     private Timestamp createdAt;

@@ -19,6 +19,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.post('/auth/signin', { username, password });
       const userData = response.data;
+      console.log('[AuthContext] Signin successful, user data received:', { ...userData, token: userData.token ? 'PRESENT' : 'MISSING' });
       // Note: jwt is now handled via secure HttpOnly cookie
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
@@ -47,9 +48,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const updateUser = (userData) => {
-    localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
+  const updateUser = (newData) => {
+    const currentUser = JSON.parse(localStorage.getItem('user')) || {};
+    const updatedUser = { ...currentUser, ...newData };
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+    setUser(updatedUser);
+    console.log('[AuthContext] User data updated and synced with token.');
   };
 
   return (

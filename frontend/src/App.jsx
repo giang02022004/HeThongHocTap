@@ -1,7 +1,9 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
 import { AuthProvider } from './context/AuthContext';
 import PrivateRoute from './components/common/PrivateRoute';
+import PublicRoute from './components/common/PublicRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Home from './pages/Home';
@@ -13,47 +15,70 @@ import AdminRoute from './components/common/AdminRoute';
 import Profile from './pages/Profile';
 import AIChatBot from './components/AIChatBot';
 
+// Wrapper component to enable AnimatePresence with useLocation
+const AnimatedRoutes = () => {
+  const location = useLocation();
+  
+  return (
+    <AnimatePresence mode="wait">
+      <Routes location={location} key={location.pathname}>
+        <Route path="/login" element={
+          <PublicRoute>
+            <Login />
+          </PublicRoute>
+        } />
+        <Route path="/register" element={
+          <PublicRoute>
+            <Register />
+          </PublicRoute>
+        } />
+        <Route path="/" element={
+          <PrivateRoute>
+            <Home />
+          </PrivateRoute>
+        } />
+        <Route path="/career-pathway" element={
+          <PrivateRoute>
+            <CareerPathway />
+          </PrivateRoute>
+        } />
+        <Route path="/quiz/:id" element={
+          <PrivateRoute>
+            <QuizSession />
+          </PrivateRoute>
+        } />
+        <Route path="/quiz-result/:id" element={
+          <PrivateRoute>
+            <QuizResult />
+          </PrivateRoute>
+        } />
+        <Route path="/admin" element={
+          <AdminRoute>
+            <AdminDashboard />
+          </AdminRoute>
+        } />
+        <Route path="/profile" element={
+          <PrivateRoute>
+            <Profile />
+          </PrivateRoute>
+        } />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </AnimatePresence>
+  );
+};
+
+import { App as AntdApp } from 'antd';
+
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/" element={
-            <PrivateRoute>
-              <Home />
-            </PrivateRoute>
-          } />
-          <Route path="/career-pathway" element={
-            <PrivateRoute>
-              <CareerPathway />
-            </PrivateRoute>
-          } />
-          <Route path="/quiz/:id" element={
-            <PrivateRoute>
-              <QuizSession />
-            </PrivateRoute>
-          } />
-          <Route path="/quiz-result/:id" element={
-            <PrivateRoute>
-              <QuizResult />
-            </PrivateRoute>
-          } />
-          <Route path="/admin" element={
-            <AdminRoute>
-              <AdminDashboard />
-            </AdminRoute>
-          } />
-          <Route path="/profile" element={
-            <PrivateRoute>
-              <Profile />
-            </PrivateRoute>
-          } />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-        <AIChatBot />
-      </Router>
+      <AntdApp>
+        <Router>
+          <AnimatedRoutes />
+          <AIChatBot />
+        </Router>
+      </AntdApp>
     </AuthProvider>
   );
 }

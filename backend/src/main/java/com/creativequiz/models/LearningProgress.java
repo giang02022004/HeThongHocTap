@@ -3,11 +3,13 @@ package com.creativequiz.models;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Entity
 @Table(name = "tien_do_hoc")
 @Data
 @NoArgsConstructor
+@ToString(exclude = {"user", "lesson"})
 public class LearningProgress {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

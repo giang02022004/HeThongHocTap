@@ -3,12 +3,14 @@ package com.creativequiz.models;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import java.sql.Timestamp;
 
 @Entity
 @Table(name = "dang_ky_khoa_hoc")
 @Data
 @NoArgsConstructor
+@ToString(exclude = {"user", "course"})
 public class Enrollment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

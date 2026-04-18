@@ -30,32 +30,49 @@ public class AuthTokenFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     try {
       String jwt = parseJwt(request);
-      if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
-        String userIdStr = jwtUtils.getUserIdFromJwtToken(jwt);
-        
-        // Kiểm tra xem userIdStr có phải là số không để tránh lỗi với Token cũ (username)
-        if (userIdStr != null && userIdStr.matches("\\d+")) {
-          Long userId = Long.parseLong(userIdStr);
+      if (jwt != null) {
+        logger.info("JWT found in request: {}", jwt);
+        if (jwtUtils.validateJwtToken(jwt)) {
+          String userIdStr = jwtUtils.getUserIdFromJwtToken(jwt);
+          logger.info("JWT validated for User ID: {}", userIdStr);
+          
+          if (userIdStr != null && userIdStr.matches("\\d+")) {
+            Long userId = Long.parseLong(userIdStr);
+            UserDetails userDetails = userDetailsService.loadUserById(userId);
+            UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                    userDetails,
+                    null,
+                    userDetails.getAuthorities());
+            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-          UserDetails userDetails = userDetailsService.loadUserById(userId);
-          UsernamePasswordAuthenticationToken authentication =
-              new UsernamePasswordAuthenticationToken(
-                  userDetails,
-                  null,
-                  userDetails.getAuthorities());
-          authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-          SecurityContextHolder.getContext().setAuthentication(authentication);
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            logger.info("User {} successfully authenticated.", userId);
+          }
+        } else {
+          logger.warn("JWT validation failed for the provided token: {}", jwt.substring(0, Math.min(jwt.length(), 10)) + "...");
+        }
+      } else {
+        // Log if no token found but accessing protected resource (though this filter runs for all)
+        String path = request.getRequestURI();
+        if (!path.contains("/api/auth/")) {
+           logger.debug("No JWT found in request for path: {}", path);
         }
       }
     } catch (Exception e) {
-      logger.error("Cannot set user authentication: {}", e);
+      logger.error("SYSTEM ERROR: Failed to set authentication - This might be due to a corrupt token or invalid User ID transition. Detail: {}", e.getMessage(), e);
     }
 
     filterChain.doFilter(request, response);
   }
 
   private String parseJwt(HttpServletRequest request) {
+    String headerAuth = request.getHeader("Authorization");
+
+    if (StringUtils.hasText(headerAuth) && headerAuth.startsWith("Bearer ")) {
+      return headerAuth.substring(7);
+    }
+
     return jwtUtils.getJwtFromCookies(request);
   }
 }

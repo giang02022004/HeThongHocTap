@@ -17,7 +17,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
-@CrossOrigin(origins = "http://localhost:5173", maxAge = 3600, allowCredentials = "true")
 @RestController
 @RequestMapping("/api/user")
 public class UserController {
@@ -32,15 +31,13 @@ public class UserController {
     private com.creativequiz.security.jwt.JwtUtils jwtUtils;
 
     @PostMapping("/avatar")
-    public ResponseEntity<?> uploadAvatar(
-            @AuthenticationPrincipal UserDetailsImpl currentUser,
-            @RequestParam("file") MultipartFile file) {
-        
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> uploadAvatar(@RequestParam("file") MultipartFile file) {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
         try {
             String avatarUrl = cloudinaryService.upload(file);
-            User user = userService.updateAvatar(currentUser.getId(), avatarUrl);
+            User user = userService.updateAvatar(currentUserId, avatarUrl);
             user.setPassword(null);
             return ResponseEntity.ok(user);
         } catch (IOException e) {
@@ -51,47 +48,62 @@ public class UserController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetailsImpl currentUser) {
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> getCurrentUser() {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
         
-        return userService.findById(currentUser.getId())
+        return userService.findById(currentUserId)
                 .map(user -> {
-                    user.setPassword(null);
-                    return ResponseEntity.ok((Object) user);
+                    Map<String, Object> u = new HashMap<>();
+                    u.put("id", user.getId());
+                    u.put("username", user.getUsername());
+                    u.put("email", user.getEmail());
+                    u.put("role", user.getRole());
+                    u.put("goals", user.getGoals());
+                    u.put("job", user.getJob());
+                    u.put("level", user.getLevel());
+                    u.put("avatar", user.getAvatar());
+                    u.put("interests", user.getInterests());
+                    u.put("skills", user.getSkills());
+                    return ResponseEntity.ok((Object) u);
                 })
                 .orElse(ResponseEntity.status(404).body("Không tìm thấy người dùng!"));
     }
 
     @PutMapping("/me")
-    public ResponseEntity<?> updateProfile(
-            @AuthenticationPrincipal UserDetailsImpl currentUser,
-            @RequestBody User profileData) {
-        
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> updateProfile(@RequestBody User profileData) {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
         try {
-            User user = userService.updateProfile(currentUser.getId(), profileData);
-            user.setPassword(null);
+            User user = userService.updateProfile(currentUserId, profileData);
             
             Map<String, Object> response = new HashMap<>();
-            response.put("message", "Cập nhật thông tin thành công!");
-            response.put("user", user);
+            response.put("id", user.getId());
+            response.put("username", user.getUsername());
+            response.put("email", user.getEmail());
+            response.put("role", user.getRole());
+            response.put("goals", user.getGoals());
+            response.put("job", user.getJob());
+            response.put("level", user.getLevel());
+            response.put("avatar", user.getAvatar());
+            response.put("interests", user.getInterests());
+            response.put("message", "Cập nhật thành công!");
             
             return ResponseEntity.ok(response);
         } catch (Exception e) {
+            e.printStackTrace();
             return ResponseEntity.status(404).body(e.getMessage());
         }
     }
 
     @PostMapping("/change-password")
-    public ResponseEntity<?> changePassword(
-            @AuthenticationPrincipal UserDetailsImpl currentUser,
-            @RequestBody PasswordChangeRequest request) {
-        
-        if (currentUser == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+    public ResponseEntity<?> changePassword(@RequestBody PasswordChangeRequest request) {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
         try {
-            userService.changePassword(currentUser.getId(), request.getOldPassword(), request.getNewPassword());
+            userService.changePassword(currentUserId, request.getOldPassword(), request.getNewPassword());
             return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công!"));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

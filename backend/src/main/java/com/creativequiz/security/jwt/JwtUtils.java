@@ -3,6 +3,7 @@ package com.creativequiz.security.jwt;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,8 +58,17 @@ public class JwtUtils {
   }
 
   public String getUserIdFromJwtToken(String token) {
-    return Jwts.parserBuilder().setSigningKey(key()).build()
+    String subject = Jwts.parserBuilder().setSigningKey(key()).build()
                .parseClaimsJws(token).getBody().getSubject();
+               
+    if (subject != null) {
+        // Cực kỳ quan trọng: Luôn lọc chỉ lấy chuỗi số đầu tiên để tránh dính mã rác JWT
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d+)").matcher(subject);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+    }
+    return subject;
   }
   
   public String generateTokenFromUserId(Long userId) {
@@ -71,7 +81,7 @@ public class JwtUtils {
   }
 
   private Key key() {
-    return Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
+    return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
   }
 
   public boolean validateJwtToken(String authToken) {

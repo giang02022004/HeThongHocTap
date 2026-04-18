@@ -17,9 +17,12 @@ public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Lo
     
     // Tìm lịch sử chat của user trong khoảng thời gian nhất định, sắp xếp theo thời gian mới nhất
     List<AiChatMessage> findByUserIdAndCreatedAtAfterOrderByCreatedAtAsc(Long userId, Timestamp startDate);
+
+    // Lấy toàn bộ lịch sử chat của user sắp xếp theo thời gian
+    List<AiChatMessage> findByUserIdOrderByCreatedAtAsc(Long userId);
     
     // Lấy 10 tin nhắn gần nhất để làm ngữ cảnh cho AI
-    @Query(value = "SELECT * FROM ai_chat_messages WHERE nguoi_dung_id = :userId AND ngay_tao > :startDate ORDER BY ngay_tao DESC LIMIT 10  :limit", nativeQuery = true)
+    @Query(value = "SELECT * FROM ai_chat_messages WHERE nguoi_dung_id = :userId AND ngay_tao > :startDate ORDER BY ngay_tao DESC LIMIT :limit", nativeQuery = true)
     List<AiChatMessage> findRecentMessagesWithLimit(
             @Param("userId") Long userId, 
             @Param("startDate") Timestamp startDate, 

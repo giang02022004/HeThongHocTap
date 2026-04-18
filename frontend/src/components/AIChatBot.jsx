@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { 
   MessageSquare, 
   X, 
@@ -11,6 +11,8 @@ import {
   RefreshCw,
   Minimize2
 } from 'lucide-react';
+import { useMatch, useLocation } from 'react-router-dom';
+import axios from 'axios';
 import api from '../api/axios';
 
 const AIChatBot = () => {
@@ -19,45 +21,31 @@ const AIChatBot = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
+  const dragControls = useDragControls();
 
-  // Suggested questions
-  const suggestions = [
-    { label: 'Giải thích bài học này', prompt: 'Hãy giải thích chi tiết nội dung bài học tôi đang xem.' },
-    { label: 'Làm sao để thăng cấp?', prompt: 'Tôi cần làm gì để vượt qua các cột mốc trong lộ trình thăng tiến?' },
-    { label: 'Kế hoạch học tập', prompt: 'Gợi ý cho tôi một kế hoạch học tập hiệu quả trong tuần này.' }
-  ];
+  // Tự động lấy lessonId từ URL (dạng /quiz/:id)
+  const match = useMatch('/quiz/:id');
+  const location = useLocation();
+  const currentLessonId = match?.params?.id;
 
-  // Fetch history on initialization
+  // Ẩn ChatBot tại các trang Đăng nhập/Đăng ký
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+
+
+  // Reset messages on initialization to provide a fresh start (history is kept in backend only)
   useEffect(() => {
-    const fetchHistory = async () => {
-      // Only fetch if user is logged in
-      const user = JSON.parse(localStorage.getItem('user'));
-      if (!user || !user.accessToken) {
-        setMessages([
-          { role: 'assistant', content: 'Xin chào! Tôi là SmartBuddy — người bạn đồng hành AI của bạn. Hãy đăng nhập để tôi có thể hỗ trợ bạn tốt nhất nhé! 🚀' }
-        ]);
-        return;
-      }
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user) {
+      setMessages([
+        { role: 'assistant', content: 'Xin chào! Tôi là SmartBuddy — người bạn đồng hành AI của bạn. Hãy đăng nhập để tôi có thể hỗ trợ bạn tốt nhất nhé! 🚀' }
+      ]);
+      return;
+    }
 
-      try {
-        const res = await api.get('/ai/history');
-        if (res.data && res.data.length > 0) {
-          setMessages(res.data.map(m => ({ role: m.role, content: m.content })));
-        } else {
-          setMessages([
-            { role: 'assistant', content: 'Xin chào! Tôi là SmartBuddy — người bạn đồng hành AI của bạn. Hãy để tôi giúp bạn bứt phá trong lộ trình thăng tiến nhé! 🚀' }
-          ]);
-        }
-      } catch (err) {
-        if (err.response?.status === 401) {
-             setMessages([{ role: 'assistant', content: 'Hãy đăng nhập để trò chuyện cùng SmartBuddy nhé!' }]);
-        } else {
-             console.error('Failed to fetch AI history', err);
-        }
-      }
-    };
-
-    fetchHistory();
+    // Always start with a fresh greeting, don't load history into UI
+    setMessages([
+      { role: 'assistant', content: 'Xin chào! Tôi là SmartBuddy — người bạn đồng hành AI của bạn. Hãy để tôi giúp bạn bứt phá trong lộ trình thăng tiến nhé! 🚀' }
+    ]);
   }, []);
 
   useEffect(() => {
@@ -70,36 +58,51 @@ const AIChatBot = () => {
     const textToSend = customPrompt || input;
     if (!textToSend.trim() || isLoading) return;
 
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user) {
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Bạn cần đăng nhập để chat cùng trợ lý!' }]);
+      return;
+    }
+
     const userMessage = { role: 'user', content: textToSend };
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
 
     try {
-      const res = await api.post('/ai/chat', { 
-        message: textToSend
+      // Gọi thẳng sang Python port 8000
+      const res = await axios.post('http://localhost:8000/ai/chat', { 
+        user_id: user.id,
+        message: textToSend,
+        lesson_id: currentLessonId 
       });
       
       setMessages(prev => [...prev, { role: 'assistant', content: res.data.response }]);
     } catch (_) {
       setMessages(prev => [...prev, { 
         role: 'assistant', 
-        content: 'Rất tiếc, SmartBuddy gặp một chút trục trặc kết nối. Bạn hãy thử lại sau nhé!' 
+        content: 'Rất tiếc, SmartBuddy gặp một chút trục trặc kết nối. Bạn hãy kiểm tra xem AI Service đã chạy chưa nhé!' 
       }]);
     } finally {
       setIsLoading(false);
     }
   };
 
+  if (isAuthPage) return null;
+
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] font-sans">
+    <>
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            drag
+            dragControls={dragControls}
+            dragListener={false}
+            dragMomentum={false}
             initial={{ opacity: 0, scale: 0.9, y: 40, filter: 'blur(10px)' }}
             animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, scale: 0.9, y: 40, filter: 'blur(10px)' }}
-            className="mb-4 sm:mb-6 w-[calc(100vw-32px)] sm:w-[380px] h-[calc(100vh-120px)] sm:h-[600px] sm:max-h-[80vh] bg-white/95 backdrop-blur-3xl rounded-[32px] sm:rounded-[36px] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col border border-white/50"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] font-sans w-[280px] xs:w-[320px] sm:w-[380px] h-[450px] sm:h-[600px] max-h-[70vh] sm:max-h-[80vh] bg-white/95 backdrop-blur-3xl rounded-[28px] sm:rounded-[36px] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col border border-white/50 origin-bottom-right"
           >
             {/* Mesh Gradient Background Decor */}
             <div className="absolute inset-0 -z-10 overflow-hidden opacity-30 pointer-events-none">
@@ -108,12 +111,19 @@ const AIChatBot = () => {
             </div>
 
             {/* Premium Header */}
-            <div className="bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-700 p-5 sm:p-6 text-white relative">
-              <div className="flex items-center justify-between relative z-10">
+            <div 
+              className="bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-700 p-5 sm:p-6 text-white relative cursor-grab active:cursor-grabbing touch-none select-none"
+              onPointerDown={(e) => {
+                // Ignore minimizing button clicks
+                if (e.target.closest('button')) return;
+                dragControls.start(e);
+              }}
+            >
+              <div className="flex items-center justify-between relative z-10 pointer-events-none">
                 <div className="flex items-center gap-3 sm:gap-4">
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-2xl backdrop-blur-xl flex items-center justify-center relative border border-white/30 shadow-inner">
-                      <Sparkles size={24} className="text-yellow-300 animate-pulse sm:scale-125" />
-                      <div className="absolute -bottom-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 bg-green-400 border-2 sm:border-4 border-indigo-600 rounded-full" />
+                  <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center relative border border-white/20">
+                      <Bot size={24} className="text-white" />
+                      <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-400 border-2 border-indigo-600 rounded-full" />
                   </div>
                   <div>
                     <h3 className="font-black text-[18px] sm:text-[20px] leading-tight tracking-tight">SmartBuddy AI</h3>
@@ -122,7 +132,7 @@ const AIChatBot = () => {
                 </div>
                 <button 
                   onClick={() => setIsOpen(false)}
-                  className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-all active:scale-90"
+                  className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-all active:scale-90 pointer-events-auto"
                 >
                   <Minimize2 size={20} />
                 </button>
@@ -160,24 +170,6 @@ const AIChatBot = () => {
                 </motion.div>
               ))}
               
-              {/* Suggested Actions */}
-              {!isLoading && messages.length < 4 && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="flex flex-wrap gap-2 pt-4"
-                >
-                   {suggestions.map((s, idx) => (
-                     <button
-                       key={idx}
-                       onClick={() => handleSend(s.prompt)}
-                       className="bg-white/60 hover:bg-white border border-blue-100/50 text-[#0050b3] text-[12px] font-bold px-4 py-2 rounded-full shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
-                     >
-                       {s.label}
-                     </button>
-                   ))}
-                </motion.div>
-              )}
 
               {isLoading && (
                 <div className="flex justify-start">
@@ -229,41 +221,24 @@ const AIChatBot = () => {
         )}
       </AnimatePresence>
 
-      {/* Stunning Toggle Button */}
-      <motion.button
-        whileHover={{ scale: 1.1, rotate: 5 }}
-        whileTap={{ scale: 0.9 }}
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-16 h-16 sm:w-20 sm:h-20 rounded-[24px] sm:rounded-[28px] flex items-center justify-center shadow-[0_12px_40px_-8px_rgba(0,80,179,0.3)] transition-all duration-700 relative overflow-hidden ${
-          isOpen ? 'bg-white text-[#ff4d4f] border-2 border-gray-50' : 'bg-gradient-to-tr from-indigo-600 via-blue-600 to-violet-700 text-white'
-        }`}
-      >
-        <AnimatePresence mode="wait">
-          {isOpen ? (
-            <motion.div key="close" initial={{ opacity: 0, rotate: -90 }} animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0, rotate: 90 }}>
-               <X size={32} />
-            </motion.div>
-          ) : (
-            <motion.div key="open" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.5 }}>
-               <MessageSquare size={32} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        
-        {/* Glow effect for closed state */}
+      {/* Minimal shadcn-like Toggle Button */}
+      <AnimatePresence>
         {!isOpen && (
-           <>
-              <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-white/20 to-transparent pointer-events-none" />
-              <div className="absolute -top-1 -right-1">
-                <span className="relative flex h-5 w-5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-5 w-5 bg-yellow-500 border-2 border-white shadow-md"></span>
-                </span>
-              </div>
-           </>
+          <motion.button
+            key="chat-toggle"
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.5 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setIsOpen(true)}
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          >
+             <Bot size={26} />
+          </motion.button>
         )}
-      </motion.button>
-    </div>
+      </AnimatePresence>
+    </>
   );
 };
 

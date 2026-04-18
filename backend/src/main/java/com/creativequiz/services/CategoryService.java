@@ -23,6 +23,13 @@ public class CategoryService {
     }
 
     /**
+     * Lấy tất cả danh mục cho Admin (bao gồm cả bị khóa/xóa mềm)
+     */
+    public List<Category> layTatCaDanhMucAdmin() {
+        return categoryRepository.findAll();
+    }
+
+    /**
      * Tìm kiếm danh mục theo mã định danh (ID)
      */
     public Optional<Category> layDanhMucTheoId(Long id) {
@@ -49,11 +56,15 @@ public class CategoryService {
         return categoryRepository.findById(id).map(danhMucHienTai -> {
             danhMucHienTai.setName(duLieuMoi.getName());
             danhMucHienTai.setDescription(duLieuMoi.getDescription());
+            danhMucHienTai.setStatus(duLieuMoi.getStatus());
             
             // Xử lý cập nhật danh mục cha
             if (duLieuMoi.getParentCategory() != null && duLieuMoi.getParentCategory().getId() != null) {
-                Category cha = categoryRepository.findById(duLieuMoi.getParentCategory().getId()).orElse(null);
-                danhMucHienTai.setParentCategory(cha);
+                // Tránh việc gán chính nó làm cha của nó
+                if (!duLieuMoi.getParentCategory().getId().equals(id)) {
+                    Category cha = categoryRepository.findById(duLieuMoi.getParentCategory().getId()).orElse(null);
+                    danhMucHienTai.setParentCategory(cha);
+                }
             } else {
                 danhMucHienTai.setParentCategory(null);
             }

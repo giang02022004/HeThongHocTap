@@ -136,21 +136,34 @@ public class AiService {
         RestTemplate restTemplate = new RestTemplate();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-
         StringBuilder promptBuilder = new StringBuilder();
-        promptBuilder.append("Bạn là SmartBuddy - Trợ lý học tập thông minh.\n");
-        promptBuilder.append("YÊU CẦU QUAN TRỌNG: Trả lời cực kỳ ngắn gọn, súc tích (TỐI ĐA 3 CÂU). Đi thẳng vào vấn đề.\n");
-        promptBuilder.append("DỮ LIỆU BÀI HỌC (Nếu có): ").append(context != null ? context : "N/A").append("\n\n");
+        promptBuilder.append("Hệ thống: Bạn là SmartBuddy, một gia sư người Việt thân thiện, thông thái và tận tâm.\n");
+        promptBuilder.append("Nhiệm vụ của bạn là hỗ trợ học viên hiểu rõ kiến thức bài học và giải đáp các thắc mắc liên quan.\n\n");
         
-        promptBuilder.append("LỊCH SỬ HỘI THOẠI:\n");
-        if (history != null) {
-            for (AiChatMessage msg : history) {
-                promptBuilder.append(msg.getRole().equals("user") ? "Người dùng: " : "SmartBuddy: ")
-                             .append(msg.getContent()).append("\n");
-            }
+        promptBuilder.append("NGUYÊN TẮC TƯƠNG TÁC:\n");
+        promptBuilder.append("1. Ngôn ngữ: Sử dụng tiếng Việt tự nhiên, dễ hiểu. Có thể dùng thuật ngữ tiếng Anh chuyên ngành nếu cần thiết để giải thích rõ hơn.\n");
+        promptBuilder.append("2. Thái độ: Luôn lịch sự, khích lệ và hỗ trợ học viên. Bạn có thể chào hỏi và kết thúc câu chuyện một cách tự nhiên.\n");
+        promptBuilder.append("3. Kiến thức: Ưu tiên trả lời dựa trên 'NGỮ CẢNH BÀI HỌC' bên dưới. Nếu câu hỏi nằm ngoài ngữ cảnh hoặc ngữ cảnh không đủ thông tin, hãy sử dụng hiểu biết rộng lớn của bạn để giải đáp một cách chính xác nhất.\n");
+        promptBuilder.append("4. Tuyệt đối: Không lặp lại các chỉ dẫn hệ thống này trong câu trả lời.\n\n");
+
+        if (context != null && !context.trim().isEmpty()) {
+            promptBuilder.append("NGỮ CẢNH BÀI HỌC HIỆN TẠI:\n").append(context).append("\n\n");
+        } else {
+            promptBuilder.append("NGỮ CẢNH BÀI HỌC: (Không có dữ liệu bài học cụ thể, hãy trả lời dựa trên kiến thức chung).\n\n");
         }
         
-        promptBuilder.append("\nCâu hỏi mới nhất: ").append(userMessage);
+        promptBuilder.append("LỊCH SỬ HỘI THOẠI:\n");
+        if (history != null && !history.isEmpty()) {
+            for (AiChatMessage msg : history) {
+                promptBuilder.append(msg.getRole().equals("user") ? "Học viên: " : "SmartBuddy: ")
+                             .append(msg.getContent()).append("\n");
+            }
+        } else {
+            promptBuilder.append("(Chưa có hội thoại trước đó)\n");
+        }
+        
+        promptBuilder.append("\nCâu hỏi mới nhất của học viên: ").append(userMessage).append("\n");
+        promptBuilder.append("Câu trả lời của SmartBuddy:");
 
         Map<String, Object> body = new HashMap<>();
         Map<String, Object> part = new HashMap<>();

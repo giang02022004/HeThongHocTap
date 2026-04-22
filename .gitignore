@@ -22,3 +22,15 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Java build
+backend/target/
+*.class
+*.jar
+*.war
+
+# Python environment
+ai-service/venv/
+ai-service/__pycache__/
+*.pyc
+*.pyo

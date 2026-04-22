@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 @Table(name = "video_bai_hoc")
 @Data
 @NoArgsConstructor
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class VideoLesson {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

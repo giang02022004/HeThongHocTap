@@ -17,11 +17,16 @@ public class AuthEntryPointJwt implements AuthenticationEntryPoint {
   @Override
   public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
       throws IOException, ServletException {
-    logger.error("Unauthorized error: {}", authException.getMessage());
-    if (response.isCommitted()) {
-      logger.warn("Response already committed. Cannot send error response for unauthorized request.");
-      return;
+    logger.error("Unauthorized error: {}. Path: {} {}, Query: {}", 
+        authException.getMessage(), request.getMethod(), request.getRequestURI(), request.getQueryString());
+    
+    if (!response.isCommitted()) {
+        response.setContentType("application/json");
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.getWriter().write(String.format(
+            "{\"status\": 401, \"error\": \"Unauthorized\", \"message\": \"%s\", \"path\": \"%s\"}",
+            authException.getMessage(), request.getRequestURI()
+        ));
     }
-    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Error: Unauthorized");
   }
 }

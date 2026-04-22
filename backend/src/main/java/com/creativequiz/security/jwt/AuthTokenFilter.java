@@ -31,36 +31,29 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     try {
       String jwt = parseJwt(request);
       if (jwt != null) {
-        logger.info("JWT found in request: {}", jwt);
         if (jwtUtils.validateJwtToken(jwt)) {
           String userIdStr = jwtUtils.getUserIdFromJwtToken(jwt);
-          logger.info("JWT validated for User ID: {}", userIdStr);
           
           if (userIdStr != null && userIdStr.matches("\\d+")) {
             Long userId = Long.parseLong(userIdStr);
-            UserDetails userDetails = userDetailsService.loadUserById(userId);
-            UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(
-                    userDetails,
-                    null,
-                    userDetails.getAuthorities());
-            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            try {
+              UserDetails userDetails = userDetailsService.loadUserById(userId);
+              UsernamePasswordAuthenticationToken authentication =
+                  new UsernamePasswordAuthenticationToken(
+                      userDetails,
+                      null,
+                      userDetails.getAuthorities());
+              authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            logger.info("User {} successfully authenticated.", userId);
+              SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (Exception e) {
+              logger.warn("Could not load user by ID {}. Proceeding as anonymous.", userId);
+            }
           }
-        } else {
-          logger.warn("JWT validation failed for the provided token: {}", jwt.substring(0, Math.min(jwt.length(), 10)) + "...");
-        }
-      } else {
-        // Log if no token found but accessing protected resource (though this filter runs for all)
-        String path = request.getRequestURI();
-        if (!path.contains("/api/auth/")) {
-           logger.debug("No JWT found in request for path: {}", path);
         }
       }
     } catch (Exception e) {
-      logger.error("SYSTEM ERROR: Failed to set authentication - This might be due to a corrupt token or invalid User ID transition. Detail: {}", e.getMessage(), e);
+      logger.error("Cannot set user authentication: {}", e.getMessage());
     }
 
     filterChain.doFilter(request, response);

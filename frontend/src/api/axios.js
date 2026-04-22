@@ -32,7 +32,6 @@ api.interceptors.response.use(
   (error) => {
     if (!error.response) {
       console.error('[Axios] Network Error - Is the backend running?');
-      // Không xóa session khi chỉ là lỗi mạng tạm thời
       return Promise.reject(error);
     }
     
@@ -40,19 +39,17 @@ api.interceptors.response.use(
     
     if (response && response.status === 401) {
       const path = window.location.pathname;
-      console.error(`[Axios Response] 401 Unauthorized detected at: ${path} for URL: ${config.url}`);
+      const hasToken = (config.headers && config.headers.Authorization) ? "YES" : "NO";
       
-      // Chỉ xử lý nếu không phải đang ở trang login/register
-      if (path !== '/login' && path !== '/register') {
-        const hasTokenInRequest = config.headers && config.headers.Authorization;
-        const isLoginRoute = config.url.includes('/auth/signin');
-
-        if (hasTokenInRequest && !isLoginRoute) {
-          console.error('[Axios] 401 Unauthorized detected! KEEPING TOKEN to prevent onboarding loops. Please check backend logs for authentication errors.');
-          // KHÔNG XÓA TOKEN Ở ĐÂY - TRÁNH VÒNG LẶP ONBOARDING
-        } else {
-          console.warn('[Axios Response] Unauthorized request without token or at login route. Access denied but keeping session.');
-        }
+      // Log chi tiết để debug
+      console.group(`[Axios] 401 Unauthorized: ${config.url}`);
+      console.error(`Frontend Path: ${path}`);
+      console.error(`Has Token in Request: ${hasToken}`);
+      console.groupEnd();
+      
+      // Nếu có Token mà vẫn 401 ở đường dẫn KHÔNG phải login -> Lỗi backend hoặc Token hết hạn
+      if (hasToken === "YES" && !config.url.includes('/auth/signin')) {
+         console.warn('[Axios] Token detected but server rejected it. This could be an expired session or backend sync issue.');
       }
     }
     return Promise.reject(error);

@@ -251,7 +251,11 @@ public class CourseService {
             for (CourseRequest.LessonRequest baiHocYeuCau : yeuCau.getLessons()) {
                 Lesson baiHocMoi = new Lesson();
                 baiHocMoi.setTitle(baiHocYeuCau.getTitle());
-                baiHocMoi.setContent(baiHocYeuCau.getReadingText());
+                // Ưu tiên lấy từ content (mới) nếu có, fallback về readingText (cũ)
+                String lessonContent = (baiHocYeuCau.getContent() != null && !baiHocYeuCau.getContent().isEmpty()) 
+                                      ? baiHocYeuCau.getContent() 
+                                      : baiHocYeuCau.getReadingText();
+                baiHocMoi.setContent(lessonContent);
                 baiHocMoi.setCourse(khoaHoc);
                 baiHocMoi.setOrderIndex(lessonsMoi.size());
 

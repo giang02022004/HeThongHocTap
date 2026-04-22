@@ -54,11 +54,19 @@ public class ProgressController {
         Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
         if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
-        Long quizId = Long.valueOf(request.get("quizId").toString());
-        String duLieu = (String) request.get("duLieu");
-        
-        progressService.luuBanNhap(currentUserId, quizId, duLieu);
-        return ResponseEntity.ok().build();
+        try {
+            Object qIdObj = request.get("quizId");
+            if (qIdObj == null) return ResponseEntity.badRequest().body("Thiếu quizId!");
+            
+            Long quizId = Long.valueOf(qIdObj.toString());
+            String duLieu = (String) request.get("duLieu");
+            
+            progressService.luuBanNhap(currentUserId, quizId, duLieu);
+            return ResponseEntity.ok("Đã lưu nháp thành công");
+        } catch (Exception e) {
+            System.err.println("LỖI LƯU NHÁP: " + e.getMessage());
+            return ResponseEntity.internalServerError().body("Lỗi hệ thống khi lưu nháp: " + e.getMessage());
+        }
     }
 
     @PostMapping("/log-search")

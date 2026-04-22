@@ -30,6 +30,9 @@ public class ProgressService {
     private QuizDraftRepository quizDraftRepo;
 
     @Autowired
+    private QuizRepository quizRepo;
+
+    @Autowired
     private UserActivityRepository activityRepo;
 
     public void logActivity(Long userId, String type, Long targetId, String details) {
@@ -167,12 +170,10 @@ public class ProgressService {
     @Autowired
     private UserRepository userRepository;
 
+    @org.springframework.transaction.annotation.Transactional
     public QuizResult submitQuiz(Long userId, QuizResultSubmissionDTO request) {
-        // Tìm Quiz thật để lấy cap_do (level)
-        Optional<Quiz> quizOpt = khoaHocRepo.findAll().stream()
-                .flatMap(c -> c.getQuizzes().stream())
-                .filter(q -> q.getId().equals(request.getQuizId()))
-                .findFirst();
+        // Tìm Quiz trực tiếp bằng ID thay vì findAll() lãng phí hiệu năng
+        Optional<Quiz> quizOpt = quizRepo.findById(request.getQuizId());
         
         QuizResult result = new QuizResult();
         
@@ -244,7 +245,17 @@ public class ProgressService {
     }
 
     // --- LOGIC LƯU NHÁP ---
+    @org.springframework.transaction.annotation.Transactional
     public void luuBanNhap(Long userId, Long quizId, String duLieu) {
+        if (userId == null || quizId == null) {
+            System.err.println("CRITICAL: userId hoac quizId bi NULL khi luu ban nhap!");
+            return;
+        }
+        System.out.println("DEBUG: Dang luu ban nhap cho User ID: " + userId + " - Quiz ID: " + quizId);
+        if (duLieu == null || duLieu.trim().isEmpty()) {
+            System.out.println("DEBUG: Du lieu nhap bi trong, bo qua luu!");
+            return;
+        }
         QuizDraft draft = quizDraftRepo.findByUserIdAndQuizId(userId, quizId)
                 .orElse(new QuizDraft());
         if (draft.getId() == null) {
@@ -258,6 +269,7 @@ public class ProgressService {
         }
         draft.setDuLieuNhap(duLieu);
         quizDraftRepo.save(draft);
+        System.out.println("DEBUG: Luu ban nhap THANH CONG vao database (quiz_nhap)");
     }
 
     public List<Map<String, Object>> getLeaderboard() {
@@ -294,10 +306,14 @@ public class ProgressService {
         return leaderboard;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public String layBanNhap(Long userId, Long quizId) {
-        return quizDraftRepo.findByUserIdAndQuizId(userId, quizId)
+        System.out.println("DEBUG: [DETAIL] Bắt đầu truy vấn bản nháp cho User: " + userId + ", Quiz: " + quizId);
+        String duLieu = quizDraftRepo.findByUserIdAndQuizId(userId, quizId)
                 .map(QuizDraft::getDuLieuNhap)
                 .orElse(null);
+        System.out.println("DEBUG: [DETAIL] Kết quả truy vấn: " + (duLieu != null ? "Tìm thấy (" + duLieu.length() + " ký tự)" : "Không tìm thấy bản nháp"));
+        return duLieu;
     }
 
     @org.springframework.transaction.annotation.Transactional

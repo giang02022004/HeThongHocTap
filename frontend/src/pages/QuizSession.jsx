@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { message } from 'antd';
 import api from '../api/axios';
 import { 
   X, Check, ChevronUp, ChevronDown, 
@@ -15,10 +16,10 @@ const QuizSession = () => {
   const [course, setCourse] = useState(null);
   const [answers, setAnswers] = useState({});
   const [loading, setLoading] = useState(true);
+  const [isRestoring, setIsRestoring] = useState(true); // Guard against accidental overwrites
   const [finished, setFinished] = useState(false);
   const [score, setScore] = useState(0);
-
-  // Layout states
+  const hasLoadedRef = useRef(false);
   const [activeMediaTab, setActiveMediaTab] = useState('video');
   const [expandedModules, setExpandedModules] = useState({ 0: true, 1: true, 2: true });
   const [noteText, setNoteText] = useState('');
@@ -52,7 +53,8 @@ const QuizSession = () => {
   });
 
   const currentLesson = course?.lessons?.find(l => l.id === currentLessonId);
-  const videoUrl = currentLesson?.videos?.[0]?.url;
+  // Hỗ trợ cả cấu trúc mảng (mới) và thuộc tính videoUrl trực tiếp (cũ/fallback)
+  const videoUrl = currentLesson?.videos?.[0]?.url || currentLesson?.videoUrl;
   const readingText = currentLesson?.content;
   const infographicUrl = currentLesson?.readingContents?.[0]?.content;
 
@@ -77,19 +79,21 @@ const QuizSession = () => {
         const res = await api.get(`/courses/${id}`);
         setCourse(res.data);
         
-        // Lấy thông tin nhấp (draft) từ DATABASE trước
         let draftFromDB = null;
-        try {
-          // Chỉ lấy Quiz đầu tiên vì hiện tại 1 Course có 1 Quiz chính
-          const quizId = res.data.quizzes?.[0]?.id;
-          if (quizId) {
-            const draftRes = await api.get(`/progress/quiz-draft/${quizId}`);
-            if (draftRes.data.duLieu) {
-              draftFromDB = JSON.parse(draftRes.data.duLieu);
+        if (location.state?.mode !== 'retake') {
+          try {
+            const quizId = res.data.quizzes?.[0]?.id;
+            
+            if (quizId) {
+              const draftRes = await api.get(`/progress/quiz-draft/${quizId}`);
+              
+              if (draftRes.data && draftRes.data.duLieu) {
+                draftFromDB = JSON.parse(draftRes.data.duLieu);
+              }
             }
+          } catch (e) {
+            console.warn('Không thể nạp bản nháp từ máy chủ:', e.message);
           }
-        } catch (e) {
-          console.log('Không có bản nháp trên server hoặc chưa đăng nhập');
         }
 
         // Ưu tiên load chế độ Xem lại (Review) nếu có state truyền qua
@@ -99,34 +103,82 @@ const QuizSession = () => {
           setFinished(true);
           setScore(location.state.score || 0);
           console.log('Đang ở chế độ xem lại bài làm');
-        } else if (draftFromDB) {
-          // Ưu tiên bản nháp từ DATABASE (để hỗ trợ đa thiết bị)
-          setAnswers(draftFromDB.answers || {});
-          setShuffledQuestions(draftFromDB.shuffledQuestions || []);
-          console.log('Đã khôi phục bản nháp từ Server');
+        } else if (location.state?.mode === 'retake') {
+          // Nếu là mode thi lại, khởi tạo trống hoàn toàn
+          setAnswers({});
+          const questions = res.data.quizzes?.[0]?.questions || [];
+          setShuffledQuestions(shuffleArray(questions.map(q => ({...q, options: shuffleArray(q.options)}))));
+          if (res.data.lessons && res.data.lessons.length > 0) {
+            setCurrentLessonId(res.data.lessons[0].id);
+          }
+          console.log('QuizSession: Bat dau che do Thi lai - Xoa trang lich su state');
+          // Xóa state để tránh việc F5 lại kích hoạt mode retake một lần nữa
+          navigate(location.pathname, { replace: true, state: {} });
+        } else if (draftFromDB && draftFromDB.answers) {
+          // Khôi phục từ Server
+          console.log('QuizSession: Bat dau khoi phuc tu Server...', draftFromDB);
+          
+          const normalizedAnswers = {};
+          Object.entries(draftFromDB.answers).forEach(([qId, optIds]) => {
+            normalizedAnswers[String(qId)] = Array.isArray(optIds) ? optIds.map(String) : [String(optIds)];
+          });
+
+          if (draftFromDB.shuffledQuestionIds && res.data.quizzes?.[0]?.questions) {
+            const allQ = res.data.quizzes[0].questions;
+            const reconstructed = draftFromDB.shuffledQuestionIds
+              .map(qid => allQ.find(q => String(q.id) === String(qid)))
+              .filter(Boolean);
+            setShuffledQuestions(reconstructed);
+          } else {
+             setShuffledQuestions(draftFromDB.shuffledQuestions || []);
+          }
+
+          setAnswers(normalizedAnswers);
+          if (draftFromDB.currentLessonId) setCurrentLessonId(draftFromDB.currentLessonId);
+          else if (res.data.lessons?.length > 0) setCurrentLessonId(res.data.lessons[0].id);
+
+          message.success('Đã khôi phục tiến độ học tập từ máy chủ');
         } else {
-          // Kiểm tra xem có bản nháp lưu trong localStorage không (fallback)
+          // Khôi phục từ Local hoặc khởi tạo mới
           const draftKey = `quiz_draft_${id}`;
           const savedDraft = localStorage.getItem(draftKey);
-          
           if (savedDraft) {
             try {
               const draft = JSON.parse(savedDraft);
-              setAnswers(draft.answers || {});
-              setShuffledQuestions(draft.shuffledQuestions || []);
-              console.log('Đã khôi phục bản nháp từ trình duyệt');
-            } catch (e) {
-              console.error('Lỗi khi phân giải bản nháp local:', e);
-              initializeQuiz(res.data);
-            }
+              const normalizedAnswers = {};
+              if (draft.answers) {
+                Object.entries(draft.answers).forEach(([qId, optIds]) => {
+                  normalizedAnswers[String(qId)] = Array.isArray(optIds) ? optIds.map(String) : [String(optIds)];
+                });
+              }
+
+              if (draft.shuffledQuestionIds && res.data.quizzes?.[0]?.questions) {
+                const allQ = res.data.quizzes[0].questions;
+                const reconstructed = draft.shuffledQuestionIds
+                  .map(qid => allQ.find(q => String(q.id) === String(qid)))
+                  .filter(Boolean);
+                setShuffledQuestions(reconstructed);
+              } else {
+                 setShuffledQuestions(draft.shuffledQuestions || []);
+              }
+
+              setAnswers(normalizedAnswers);
+              if (draft.currentLessonId) setCurrentLessonId(draft.currentLessonId);
+              else if (res.data.lessons?.length > 0) setCurrentLessonId(res.data.lessons[0].id);
+            } catch (e) { initializeQuiz(res.data); }
           } else {
             initializeQuiz(res.data);
+            if (res.data.lessons?.length > 0) setCurrentLessonId(res.data.lessons[0].id);
           }
         }
-
-        if (res.data.lessons && res.data.lessons.length > 0) {
-          setCurrentLessonId(res.data.lessons[0].id);
-        }
+        
+        setLoading(false);
+        // Important: Wait a bit before enabling auto-save to ensure states are settled
+        setTimeout(() => {
+          setIsRestoring(false);
+          hasLoadedRef.current = true;
+          console.log('QuizSession: Restoration complete, checking sync...');
+        }, 1500);
       } catch (err) {
         console.error(err);
         navigate('/');
@@ -146,42 +198,59 @@ const QuizSession = () => {
       }
     };
 
+    console.log('QuizSession: Khoi tao voi COURSE_ID:', id);
     fetchCourse();
   }, [id, navigate]);
 
+  const [saveStatus, setSaveStatus] = useState('synced'); // 'synced', 'saving', 'error'
+
   // Effect tự động lưu bản nháp khi có thay đổi (Local + Server)
   useEffect(() => {
-    if (course && !finished && (Object.keys(answers).length > 0 || shuffledQuestions.length > 0)) {
+    // KHÔNG LƯU nếu: đang nạp bài, chưa có bài học, hoặc đã kết thúc bài làm
+    if (isRestoring || !hasLoadedRef.current || !course || finished) return;
+
+    if (Object.keys(answers).length > 0 || shuffledQuestions.length > 0) {
       const quizId = currentQuiz?.id;
+      
+      if (!quizId) {
+        console.warn('QuizSession: Chua co QUIZ_ID, tam dung tu dong luu.');
+        return;
+      }
+
+      setSaveStatus('saving');
       const draftData = {
         answers,
-        shuffledQuestions,
+        shuffledQuestionIds: shuffledQuestions.map(q => q.id),
+        currentLessonId,
         updatedAt: new Date().toISOString()
       };
+      
+      console.log(`QuizSession: Dang luu nhap cho QUIZ_ID: ${quizId}`, { lessonId: currentLessonId, answersCount: Object.keys(answers).length });
 
       // 1. Lưu LocalStorage (Dùng để offline tạm thời hoặc nhanh)
       const draftKey = `quiz_draft_${id}`;
       localStorage.setItem(draftKey, JSON.stringify(draftData));
 
       // 2. Đồng bộ lên Server (Database) - Hỗ trợ đa thiết bị
-      if (quizId) {
-        const syncToDB = async () => {
-           try {
-              await api.post('/progress/quiz-draft', {
-                 quizId: quizId,
-                 duLieu: JSON.stringify(draftData)
-              });
-           } catch (e) {
-              console.error('Lỗi đồng bộ bản nháp lên server:', e);
-           }
-        };
-        
-        // Debounce nhẹ để tránh gọi API quá dày đặc
-        const timer = setTimeout(syncToDB, 1500); 
-        return () => clearTimeout(timer);
-      }
+      const syncToDB = async () => {
+         try {
+            const syncRes = await api.post('/progress/quiz-draft', {
+               quizId: quizId,
+               duLieu: JSON.stringify(draftData)
+            });
+            console.log('QuizSession: Luu DB thanh cong:', syncRes.data);
+            setSaveStatus('synced');
+         } catch (e) {
+            console.error('QuizSession: LOI LUU DB:', e.response?.data || e.message);
+            setSaveStatus('error');
+         }
+      };
+      
+      // Debounce ngắn hơn để lưu kịp trước khi reload/đóng trình duyệt
+      const timer = setTimeout(syncToDB, 1000); 
+      return () => clearTimeout(timer);
     }
-  }, [answers, shuffledQuestions, course, id, finished, currentQuiz]);
+  }, [answers, shuffledQuestions, currentLessonId, course, id, finished, currentQuiz]);
 
   // Tải tiến độ học khi có course
   useEffect(() => {
@@ -222,14 +291,17 @@ const QuizSession = () => {
 
   const handleOptionToggle = (questionId, optionId, isMultiple) => {
     if (finished) return;
+    const qIdStr = String(questionId);
+    const oIdStr = String(optionId);
+    
     setAnswers(prev => {
-      const current = prev[questionId] || [];
+      const current = prev[qIdStr] || [];
       if (isMultiple) {
-        return { ...prev, [questionId]: current.includes(optionId) 
-          ? current.filter(a => a !== optionId) 
-          : [...current, optionId] };
+        return { ...prev, [qIdStr]: current.includes(oIdStr) 
+          ? current.filter(a => a !== oIdStr) 
+          : [...current, oIdStr] };
       } else {
-        return { ...prev, [questionId]: [optionId] };
+        return { ...prev, [qIdStr]: [oIdStr] };
       }
     });
   };
@@ -261,9 +333,9 @@ const QuizSession = () => {
       let correctInLesson = 0;
       
       lessonQuestions.forEach(q => {
-        const selected = answers[q.id] || [];
-        const correctIds = q.options.filter(o => o.isCorrect).map(o => o.id);
-        if (selected.length === correctIds.length && selected.every(id => correctIds.includes(id))) {
+        const selected = (answers[String(q.id)] || []).map(String);
+        const correctIds = q.options.filter(o => o.isCorrect).map(o => String(o.id));
+        if (selected.length === correctIds.length && selected.every(id => correctIds.includes(String(id)))) {
           correctInLesson++;
         }
       });
@@ -330,8 +402,30 @@ const QuizSession = () => {
               <ArrowLeft size={18} /> Quay lại
             </button>
             <div className="text-gray-300">|</div>
-            <div className="font-semibold text-[15px] text-[#333] truncate max-w-[700px]">
-              {course.title}
+            <div className="flex items-center gap-3">
+              <div className="font-semibold text-[15px] text-[#333] truncate max-w-[500px]">
+                {course.title}
+              </div>
+              {/* Cloud Sync Status Indicator */}
+              {!finished && (
+                <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                  saveStatus === 'saving' ? 'bg-blue-50 text-blue-500 border-blue-100' :
+                  saveStatus === 'error' ? 'bg-red-50 text-red-500 border-red-100' :
+                  'bg-emerald-50 text-emerald-600 border-emerald-100'
+                }`}>
+                  {saveStatus === 'saving' ? (
+                    <Loader2 size={10} className="animate-spin" />
+                  ) : saveStatus === 'error' ? (
+                    <X size={10} />
+                  ) : (
+                    <CheckCircle2 size={10} />
+                  )}
+                  <span className="uppercase tracking-widest hidden sm:inline">
+                    {saveStatus === 'saving' ? 'Đang lưu...' : 
+                    saveStatus === 'error' ? 'Lỗi lưu' : 'Đã đồng bộ'}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -522,12 +616,12 @@ const QuizSession = () => {
                     <div className="flex flex-col h-full w-full">
                       <video 
                         key={videoUrl}
+                        src={videoUrl}
                         controls 
                         className="w-full h-full object-contain bg-black"
                         onPlay={() => currentLesson && logActivity('WATCH_VIDEO', currentLesson.videos?.[0]?.id || currentLesson.id, `Xem video: ${currentLesson.title}`)}
                         onEnded={() => currentLessonId && danhDauHoanThanh(currentLessonId)}
                       >
-                        <source src={videoUrl} type="video/mp4" />
                         Trình duyệt của bạn không hỗ trợ phát video.
                       </video>
                       {videoUrl && (
@@ -627,7 +721,7 @@ const QuizSession = () => {
                         <div className="text-[15px] text-[#333] mb-4 font-medium">{q.text}</div>
                         <div className="flex flex-col gap-2.5">
                           {q.options.map(opt => {
-                            const isSelected = (answers[q.id] || []).includes(opt.id);
+                            const isSelected = (answers[String(q.id)] || []).map(String).includes(String(opt.id));
                             let cls = "flex items-start gap-3 p-3 border rounded-lg cursor-pointer transition-colors ";
                             if (!finished) {
                               cls += isSelected ? 'border-[#0050b3] bg-[#e6f7ff]' : 'border-[#e8e8e8] hover:bg-gray-50';
@@ -640,7 +734,7 @@ const QuizSession = () => {
                               <label 
                                 key={opt.id} 
                                 className={cls}
-                                onClick={() => handleOptionToggle(q.id, opt.id, isMulti)}
+                                onClick={() => handleOptionToggle(String(q.id), String(opt.id), isMulti)}
                               >
                                 <div className="pt-0.5 shrink-0">
                                   <div className={`w-4.5 h-4.5 border-2 flex items-center justify-center transition-all ${

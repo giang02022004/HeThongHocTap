@@ -13,6 +13,7 @@ import java.util.List;
 @Table(name = "danh_muc")
 @Data
 @NoArgsConstructor
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Category {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,7 +30,7 @@ public class Category {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "danh_muc_cha_id")
-    @JsonIgnoreProperties({"subCategories", "courses"})
+    @JsonIgnoreProperties({"subCategories", "courses", "hibernateLazyInitializer", "handler"})
     private Category parentCategory;
 
     @OneToMany(mappedBy = "parentCategory", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

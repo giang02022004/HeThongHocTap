@@ -7,6 +7,7 @@ import { Tabs, ConfigProvider, message } from 'antd';
 import AnimatedPage from '../components/common/AnimatedPage';
 
 import OnboardingModal from '../components/common/OnboardingModal';
+import ChatWidget from '../components/Chat/ChatWidget';
 
 const Home = () => {
   const [quizzes, setQuizzes] = useState([]);
@@ -196,13 +197,15 @@ const Home = () => {
   // Helper function to get all descendant IDs of a category (Recursive)
   const getAllDescendantIds = (catId, allCats) => {
     if (!catId) return [];
-    let ids = [catId];
+    // Convert to string for consistent comparison
+    const targetId = String(catId);
+    let ids = [targetId];
+    
     for (const cat of allCats) {
-      if (cat.parentCategory && cat.parentCategory.id === catId) {
+      if (cat.parentCategory && String(cat.parentCategory.id) === targetId) {
         ids = [...ids, ...getAllDescendantIds(cat.id, allCats)];
       }
     }
-    // Remove duplicates
     return [...new Set(ids)];
   };
 
@@ -285,9 +288,9 @@ const Home = () => {
 
   const [activeHomeTab, setActiveHomeTab] = useState('learning'); // 'learning', 'failed', 'catalog', 'roadmap', 'life-skills'
 
-  const handleStartQuiz = (id) => {
+  const handleStartQuiz = (id, mode = 'normal') => {
     api.post('/progress/log-search', { query: `START_COURSE:${id}` }).catch(() => {});
-    navigate(`/quiz/${id}`);
+    navigate(`/quiz/${id}`, { state: { mode } });
   };
 
   const filteredEnrollments = quizzes.filter(q => {
@@ -332,9 +335,13 @@ const Home = () => {
     </div>
   );
 
-  // Helper to find roots
-  const lifeSkillsRoot = categories.find(root => !root.parentCategory && (root.name?.toUpperCase().includes('SỐNG') || root.name?.toUpperCase().includes('LIFE')));
-  const digitalSkillsRoot = categories.find(root => !root.parentCategory && (root.name?.toUpperCase().includes('SỐ') || root.name?.toUpperCase().includes('DIGITAL')));
+  // Helper to find roots - Made more robust with common keywords
+  const lifeSkillsRoot = categories.find(root => !root.parentCategory && 
+    (root.name?.toUpperCase().includes('SỐNG') || root.name?.toUpperCase().includes('LIFE') || root.name?.toUpperCase().includes('ĐỜI SỐNG') || root.name?.toUpperCase().includes('CĂN BẢN'))
+  );
+  const digitalSkillsRoot = categories.find(root => !root.parentCategory && 
+    (root.name?.toUpperCase().includes('SỐ') || root.name?.toUpperCase().includes('DIGITAL') || root.name?.toUpperCase().includes('CÔNG NGHỆ'))
+  );
 
   return (
     <AnimatedPage>
@@ -466,6 +473,7 @@ const Home = () => {
               }}
               items={[
                 { key: 'learning', label: 'Bài Đang Học' },
+                { key: 'failed', label: 'Bài Chưa Đạt' },
                 { key: 'roadmap', label: <span className="flex items-center gap-1"><TrendingUp size={14} /> Lộ trình AI</span> },
                 { key: 'completed', label: 'Đã Hoàn Thành' },
                 { key: 'catalog', label: 'Đăng ký Kỹ năng số' },
@@ -675,14 +683,15 @@ const Home = () => {
                       if (!targetRoot) return true; // Fallback to all if root not found
                       
                       const allDescendantIds = getAllDescendantIds(targetRoot.id, categories);
-                      const isInCategory = allDescendantIds.includes(course.category?.id);
+                      const courseCatId = course.category?.id || course.categoryId;
+                      const isInCategory = courseCatId && allDescendantIds.includes(String(courseCatId));
                       
                       if (!isInCategory) return false;
                         
                       // Nếu có chọn sub-category cụ thể
                       if (selectedSubCatId !== 'all') {
                         const descendantIds = getAllDescendantIds(selectedSubCatId, categories);
-                        return descendantIds.includes(course.category?.id);
+                        return descendantIds.includes(String(courseCatId));
                       }
                       return true;
                     })
@@ -776,15 +785,27 @@ const Home = () => {
                             {en.categoryName || 'Kỹ năng'}
                           </span>
                           
-                          {score !== '--' && Number(score) >= 80 && (
-                            <button 
-                               onClick={(e) => { e.stopPropagation(); setShowCert(en); }}
-                               className="text-[12px] bg-[#fdb813] text-white font-bold px-3 py-1.5 rounded-md hover:bg-[#d48806] flex items-center gap-1 shadow-sm transition-colors"
-                            >
-                              <Award className="w-3.5 h-3.5" />
-                              In Chứng Chỉ
-                            </button>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {score !== '--' && Number(score) >= 80 && (
+                              <button 
+                                 onClick={(e) => { e.stopPropagation(); setShowCert(en); }}
+                                 className="text-[12px] bg-[#fdb813] text-white font-bold px-3 py-1.5 rounded-md hover:bg-[#d48806] flex items-center gap-1 shadow-sm transition-colors"
+                              >
+                                <Award className="w-3.5 h-3.5" />
+                                In Chứng Chỉ
+                              </button>
+                            )}
+
+                            {(activeHomeTab === 'learning' || activeHomeTab === 'failed' || (score !== '--' && Number(score) < 80)) && (
+                              <button 
+                                 onClick={(e) => { e.stopPropagation(); handleStartQuiz(en.courseId, score !== '--' && Number(score) < 80 ? 'retake' : 'normal'); }}
+                                 className="text-[12px] bg-[#0050b3] text-white font-bold px-4 py-1.5 rounded-md hover:bg-[#003a8c] flex items-center gap-1 shadow-sm transition-colors"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                {score !== '--' && Number(score) < 80 ? 'THI LẠI' : 'HỌC TIẾP'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                         
                         <div className="mt-4">
@@ -1030,6 +1051,7 @@ const Home = () => {
             </div>
           </div>
         )}
+        <ChatWidget />
       </div>
     </AnimatedPage>
   );

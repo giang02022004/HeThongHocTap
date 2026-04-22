@@ -8,8 +8,10 @@ import {
   PlayCircle, MoreVertical, ChevronRight, Filter, Calendar
 } from 'lucide-react';
 import { 
-  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb
+  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb, Dropdown, Menu, List
 } from 'antd';
+import chatService from '../api/chatService';
+import axios from 'axios';
 
 const { Sider, Header, Content } = Layout; 
 
@@ -18,6 +20,7 @@ const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('courses'); 
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isGeneratingQuiz, setIsGeneratingQuiz] = useState(false);
   const [uploadProgress, setUploadProgress] = useState("");
   const [percent, setPercent] = useState(0);
 
@@ -42,6 +45,13 @@ const AdminDashboard = () => {
   const [editingCourseCatId, setEditingCourseCatId] = useState(null);
   const [courseCatForm, setCourseCatForm] = useState({ name: '', description: '', parentCategoryId: '', status: 'active' });
 
+  // Chat States
+  const [conversations, setConversations] = useState([]);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [adminMessage, setAdminMessage] = useState("");
+  const messagesEndRef = useRef(null);
+
   useEffect(() => {
     fetchAllData();
   }, []);
@@ -54,12 +64,77 @@ const AdminDashboard = () => {
         fetchCategories(),
         fetchStats()
       ]);
+      if (activeTab === 'chat') {
+        fetchConversations();
+      }
     } catch (err) {
       message.error("Lỗi khi tải dữ liệu hệ thống!");
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      fetchConversations();
+      const token = localStorage.getItem('token');
+      chatService.connect(token, (newMsg) => {
+        // Find if this message belongs to currently selected user
+        setChatMessages(prev => {
+          // Check if message is from/to the selected user
+          // Note: In admin view, newMsg.sender is the user
+          return [...prev, newMsg];
+        });
+        fetchConversations(); // Refresh list to show new message/active users
+      }, () => {
+        chatService.subscribeToAdminMessages((msg) => {
+          setChatMessages(prev => [...prev, msg]);
+          fetchConversations();
+        });
+      });
+    }
+    return () => chatService.disconnect();
+  }, [activeTab]);
+
+  const fetchConversations = async () => {
+    try {
+      const res = await api.get('/chat/admin/conversations');
+      setConversations(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchChatHistory = async (userId) => {
+    try {
+      const res = await api.get(`/chat/history/${userId}`);
+      setChatMessages(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleSelectUser = (user) => {
+    setSelectedUser(user);
+    fetchChatHistory(user.id);
+  };
+
+  const handleSendAdminMessage = () => {
+    if (!adminMessage.trim() || !selectedUser) return;
+    
+    chatService.sendMessage(adminMessage, selectedUser.id);
+    
+    // Optimistic update
+    const newMsg = {
+        sender: JSON.parse(localStorage.getItem('user')),
+        recipient: selectedUser,
+        content: adminMessage,
+        createdAt: new Date(),
+        isMine: true
+    };
+    setChatMessages(prev => [...prev, newMsg]);
+    setAdminMessage("");
+  };
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
 
   const fetchStats = async () => {
     try {
@@ -150,7 +225,7 @@ const AdminDashboard = () => {
         description: full.description || '',
         imageUrl: full.imageUrl || '',
         level: full.level || 'Cơ bản',
-        category: full.category?.id || '',
+        categoryId: full.category?.id || '',
         lessons: (full.lessons || []).map(ls => ({
           title: ls.title || '',
           videoUrl: ls.videos?.[0]?.url || ls.videoUrl || '',
@@ -223,12 +298,59 @@ const AdminDashboard = () => {
   };
 
   const addQuestion = (qzIdx) => {
-    setFormData(prev => {
-      const newQzs = [...(prev.quizzes || [])];
-      const newQs = [...(newQzs[qzIdx].questions || []), { text: '', type: 'SINGLE_CHOICE', difficulty: 'MEDIUM', lessonIndex: 0, options: [] }];
-      newQzs[qzIdx].questions = newQs;
-      return { ...prev, quizzes: newQzs };
+    const nQ = [...formData.quizzes];
+    nQ[qzIdx].questions.push({
+      text: '',
+      difficulty: 'MEDIUM',
+      lessonIndex: 0,
+      type: 'SINGLE_CHOICE',
+      options: [
+        { text: '', isCorrect: false, explanation: '' }
+      ]
     });
+    setFormData({...formData, quizzes: nQ});
+  };
+
+  const handleGenerateQuizWithAI = async (lesson, lessonIdx) => {
+    if (!lesson || !lesson.content || lesson.content.trim().length < 10) {
+      message.warning(`Bài học "${lesson?.title || 'không tên'}" không có đủ nội dung để AI phân tích.`);
+      return;
+    }
+
+    setIsGeneratingQuiz(true);
+    setUploadProgress(`AI của SmartBuddy đang đọc bài "${lesson.title}" và soạn đề...`);
+    try {
+      const response = await api.post('/ai/generate-quiz', {
+        content: lesson.content,
+        lessonTitle: lesson.title
+      });
+      
+      const aiQuestions = response.data;
+      if (Array.isArray(aiQuestions) && aiQuestions.length > 0) {
+        const newQuiz = {
+          title: `Bài tập củng cố: ${lesson.title}`,
+          level: formData.level || 'MEDIUM',
+          questions: aiQuestions.map(q => ({
+            ...q,
+            lessonIndex: parseInt(lessonIdx)
+          }))
+        };
+        
+        setFormData(prev => ({
+          ...prev,
+          quizzes: [...(prev.quizzes || []), newQuiz]
+        }));
+        message.success(`Đã soạn xong 10 câu hỏi cho bài: ${lesson.title}`);
+        // Chuyển tập trung đến Quiz mới nhất
+      } else {
+        message.error("AI không trả về kết quả hợp lệ. Vui lòng thử lại.");
+      }
+    } catch (error) {
+      console.error("Lỗi AI:", error);
+      message.error("Có lỗi khi gọi AI soạn đề.");
+    } finally {
+      setIsGeneratingQuiz(false);
+    }
   };
 
   const updateQuestion = (qzIdx, qIdx, field, value) => {
@@ -316,7 +438,8 @@ const AdminDashboard = () => {
             {[
               { id: 'overview', label: 'Tổng Quan', icon: <LayoutDashboard size={20}/> },
               { id: 'courses', label: 'Lộ Trình Học', icon: <BookOpen size={20}/> },
-              { id: 'course_cats', label: 'Danh Mục Lộ Trình', icon: <Filter size={20}/> }
+              { id: 'course_cats', label: 'Danh Mục Lộ Trình', icon: <Filter size={20}/> },
+              { id: 'chat', label: 'Hỗ Trợ (Chat)', icon: <MessageSquare size={20}/> }
             ].map(item => (
               <button
                 key={item.id}
@@ -356,7 +479,7 @@ const AdminDashboard = () => {
           <div>
             <Breadcrumb items={[{ title: 'Hệ thống' }, { title: activeTab === 'overview' ? 'Bảng điều khiển' : activeTab === 'courses' ? 'Khóa học' : 'Danh mục' }]} />
             <h2 className="text-2xl font-black text-[#1b2559] mt-1 capitalize">
-              {activeTab === 'overview' ? 'Thống Kê Tổng Quan' : activeTab === 'courses' ? 'Quản Lý Lộ Trình' : 'Danh mục Đào tạo'}
+              {activeTab === 'overview' ? 'Thống Kê Tổng Quan' : activeTab === 'courses' ? 'Quản Lý Lộ Trình' : activeTab === 'chat' ? 'Hỗ trợ Học viên' : 'Danh mục Đào tạo'}
             </h2>
           </div>
           <div className="flex items-center gap-4">
@@ -496,6 +619,99 @@ const AdminDashboard = () => {
              </div>
           </div>
         )}
+        {activeTab === 'chat' && (
+          <div className="bg-white rounded-[32px] border border-gray-50 shadow-sm overflow-hidden flex h-[calc(100vh-220px)] animate-in fade-in duration-500">
+            {/* Conversations List */}
+            <div className="w-[350px] border-r border-gray-100 flex flex-col">
+              <div className="p-6 border-b border-gray-50">
+                <h3 className="text-xl font-black text-[#1b2559]">Hội thoại</h3>
+                <p className="text-[13px] text-[#a3aed1] font-medium">Danh sách tin nhắn từ học viên</p>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                {conversations.length === 0 ? (
+                  <div className="p-10 text-center text-[#a3aed1]">Chưa có hội thoại nào</div>
+                ) : (
+                  <List
+                    dataSource={conversations}
+                    renderItem={(u) => (
+                      <List.Item 
+                        onClick={() => handleSelectUser(u)}
+                        className={`cursor-pointer transition-all hover:bg-blue-50 px-6 py-4 flex items-center gap-4 border-none ${selectedUser?.id === u.id ? 'bg-blue-50 border-r-4 border-blue-600' : ''}`}
+                      >
+                        <Avatar size={48} src={u.avatar} icon={<UserOutlined />} className="shadow-sm" />
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-bold text-[#1b2559] truncate">{u.username}</h4>
+                          <p className="text-[12px] text-[#a3aed1] truncate">{u.email}</p>
+                        </div>
+                        <Badge status="processing" color="blue" />
+                      </List.Item>
+                    )}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Chat Window */}
+            <div className="flex-1 flex flex-col bg-[#fbfcff]">
+              {selectedUser ? (
+                <>
+                  <div className="p-6 bg-white border-b border-gray-50 flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <Avatar size={40} src={selectedUser.avatar} icon={<UserOutlined />} />
+                      <div>
+                        <h4 className="font-black text-[#1b2559]">{selectedUser.username}</h4>
+                        <span className="text-[11px] text-[#52c41a] font-bold uppercase tracking-wider">Đang trực tuyến</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="flex-1 overflow-y-auto p-8 space-y-4">
+                    {chatMessages.map((msg, idx) => {
+                      const isMe = msg.isMine || msg.sender?.id !== selectedUser.id;
+                      return (
+                        <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`max-w-[70%] p-4 rounded-2xl shadow-sm ${isMe ? 'bg-[#0050b3] text-white rounded-tr-none' : 'bg-white text-[#1b2559] rounded-tl-none border border-gray-100'}`}>
+                            <p className="text-[14px] leading-relaxed">{msg.content}</p>
+                            <span className={`text-[10px] mt-1 block opacity-60 ${isMe ? 'text-right' : 'text-left'}`}>
+                              {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div ref={messagesEndRef} />
+                  </div>
+
+                  <div className="p-6 bg-white border-t border-gray-50">
+                    <div className="flex gap-4">
+                      <Input 
+                        placeholder="Nhập câu trả lời..." 
+                        value={adminMessage}
+                        onChange={(e) => setAdminMessage(e.target.value)}
+                        onPressEnter={handleSendAdminMessage}
+                        className="rounded-2xl border-2 h-12 font-medium"
+                      />
+                      <Button 
+                        type="primary" 
+                        icon={<SendOutlined />} 
+                        onClick={handleSendAdminMessage}
+                        className="h-12 w-12 rounded-2xl bg-[#0050b3] flex items-center justify-center shadow-lg shadow-blue-200"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center p-20 text-center">
+                  <div className="w-24 h-24 bg-blue-50 text-[#0050b3] rounded-full flex items-center justify-center mb-6">
+                    <MessageSquare size={40} />
+                  </div>
+                  <h3 className="text-2xl font-black text-[#1b2559]">Chào Admin!</h3>
+                  <p className="text-[#a3aed1] font-medium max-w-sm">Chọn một học viên từ danh sách bên trái để bắt đầu hỗ trợ trực tuyến.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </main>
 
       {/* MODALS SECTION */}
@@ -573,8 +789,8 @@ const AdminDashboard = () => {
                                   <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Lĩnh Vực</label>
                                   <Select 
                                     className="w-full curriculum-select h-12" 
-                                    value={formData.category} 
-                                    onChange={v => setFormData({...formData, category: v})} 
+                                    value={formData.categoryId} 
+                                    onChange={v => setFormData({...formData, categoryId: v})} 
                                     options={categories.map(c => ({ value: c.id, label: c.name }))}
                                     placeholder="Chọn danh mục..."
                                   />
@@ -681,9 +897,18 @@ const AdminDashboard = () => {
                                     </Col>
                                     <Col span={14}>
                                        <div className="h-full flex flex-col">
-                                          <div className="flex items-center gap-2 mb-4">
-                                             <FileText className="text-[#0050b3]" size={18}/>
-                                             <span className="text-[12px] font-black uppercase tracking-widest">Tài liệu đọc nội bộ</span>
+                                          <div className="flex items-center justify-between mb-4">
+                                             <div className="flex items-center gap-2">
+                                                <FileText className="text-[#0050b3]" size={18}/>
+                                                <span className="text-[12px] font-black uppercase tracking-widest">Tài liệu đọc nội bộ</span>
+                                             </div>
+                                             <button 
+                                                onClick={() => handleGenerateQuizWithAI(ls, idx)}
+                                                disabled={isGeneratingQuiz}
+                                                className="flex items-center gap-2 bg-purple-600 text-white px-4 py-1.5 rounded-lg font-black text-[11px] hover:bg-purple-700 transition-all"
+                                             >
+                                                {isGeneratingQuiz ? <Loader2 className="animate-spin" size={14}/> : <Sparkles size={14}/>} AI SOẠN QUIZ
+                                             </button>
                                           </div>
                                           <Input.TextArea 
                                              rows={11}
@@ -712,7 +937,22 @@ const AdminDashboard = () => {
                            <h4 className="text-lg font-black text-[#1b2559]">Bộ câu hỏi lộ trình</h4>
                            <p className="text-[13px] text-[#0050b3] font-bold">Thêm các quiz test để đảm bảo học viên nắm vững kiến thức.</p>
                         </div>
-                        <button onClick={addQuiz} className="flex items-center gap-2 bg-[#0050b3] text-white px-6 py-2.5 rounded-2xl font-black shadow-lg shadow-blue-100"><Plus size={18}/> THÊM BỘ QUIZ</button>
+                        <div className="flex items-center gap-3">
+                           <Dropdown 
+                              menu={{
+                                 items: (formData.lessons || []).map((ls, idx) => ({
+                                    key: idx,
+                                    label: ls.title || `Bài học ${idx+1}`,
+                                    disabled: !ls.content,
+                                    icon: <FileText size={14}/>,
+                                    extra: !ls.content ? <span className="text-[10px] opacity-50">(Trống)</span> : null,
+                                    onClick: () => handleGenerateQuizWithAI(ls, idx)
+                                 }))
+                              }}
+                              trigger={['click']}
+                           ><span><button className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-2.5 rounded-2xl font-black shadow-lg shadow-purple-50 hover:scale-105 transition-all outline-none"><Sparkles size={18}/> AI SOẠN QUIZ</button></span></Dropdown>
+                           <button onClick={addQuiz} className="flex items-center gap-2 bg-[#0050b3] text-white px-6 py-2.5 rounded-2xl font-black shadow-lg shadow-blue-100 hover:scale-105 transition-all"><Plus size={18}/> THÊM BỘ QUIZ</button>
+                        </div>
                      </div>
 
                      {(formData.quizzes || []).map((qz, qzIdx) => (
@@ -911,6 +1151,18 @@ const AdminDashboard = () => {
            </Row>
         </div>
       </Modal>
+
+      {/* Loading AI Overlay */}
+      {isGeneratingQuiz && (
+        <div className="fixed inset-0 bg-white/80 backdrop-blur-md z-[9999] flex flex-col items-center justify-center p-8 animate-in fade-in duration-300">
+           <div className="relative">
+              <div className="w-24 h-24 border-4 border-purple-100 border-t-purple-600 rounded-full animate-spin"></div>
+              <Sparkles className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-purple-600 animate-pulse" size={32}/>
+           </div>
+           <h3 className="text-2xl font-black text-[#1b2559] mt-8 mb-2">SmartBuddy AI đang soạn đề</h3>
+           <p className="text-gray-500 font-bold max-w-md text-center">{uploadProgress || "Đang phân tích nội dung bài học..."}</p>
+        </div>
+      )}
 
       <style>{`
         .curriculum-tabs .ant-tabs-nav::before { border: none !important; }

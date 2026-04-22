@@ -403,5 +403,57 @@ async def generate_roadmap(request: RoadmapRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/ai/generate-quiz")
+async def generate_quiz(payload: dict = Body(...)):
+    content = payload.get("content")
+    lesson_title = payload.get("lesson_title", "bài học")
+    
+    if not content:
+        raise HTTPException(status_code=400, detail="Missing lesson content")
+
+    prompt = f"""
+    Bạn là một chuyên gia soạn thảo đề thi giáo dục chuyên nghiệp, am hiểu tâm lý người lao động.
+    DỰA TRÊN NỘI DUNG BÀI HỌC DƯỚI ĐÂY, hãy tạo ra đúng 10 câu hỏi trắc nghiệm (Single Choice hoặc Multiple Choice).
+    
+    YÊU CẦU:
+    1. ĐỘ KHÓ: Phân bổ đều (Dễ, Trung bình, Khó).
+    2. NỘI DUNG: Sát thực tế, giúp người lao động nắm vững kiến thức cốt lõi của bài học.
+    3. GIẢI THÍCH: Mỗi đáp án phải có phần giải thích ngắn gọn, súc tích (vì sao đúng/sai).
+    4. NGÔN NGỮ: Tiếng Việt, gần gũi, dễ hiểu.
+    5. ĐỊNH DẠNG: Trả về DUY NHẤT một mã JSON array hợp lệ, không có văn bản dẫn giải.
+    
+    CẤU TRÚC JSON MỖI CÂU HỎI:
+    {{
+      "text": "Câu hỏi?",
+      "difficulty": "EASY hoặc MEDIUM hoặc HARD",
+      "type": "SINGLE_CHOICE hoặc MULTIPLE_CHOICE",
+      "options": [
+        {{"text": "Phương án A", "isCorrect": true/false, "explanation": "Giải thích..."}},
+        {{"text": "Phương án B", "isCorrect": true/false, "explanation": "Giải thích..."}},
+        {{"text": "Phương án C", "isCorrect": true/false, "explanation": "Giải thích..."}},
+        {{"text": "Phương án D", "isCorrect": true/false, "explanation": "Giải thích..."}}
+      ]
+    }}
+
+    NỘI DUNG BÀI HỌC ({lesson_title}):
+    {content}
+    
+    CHỈ TRẢ VỀ JSON ARRAY:
+    """
+    try:
+        response = llm.invoke(prompt)
+        # Clean response if LLM adds markdown or text
+        start_idx = response.find('[')
+        end_idx = response.rfind(']') + 1
+        if start_idx == -1 or end_idx == 0:
+             raise ValueError("AI response does not contain valid JSON array")
+        
+        json_str = response[start_idx:end_idx]
+        questions = json.loads(json_str)
+        return questions
+    except Exception as e:
+        print(f"Error generating quiz: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

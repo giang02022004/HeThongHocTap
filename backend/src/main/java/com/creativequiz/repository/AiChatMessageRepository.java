@@ -21,12 +21,12 @@ public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Lo
     // Lấy toàn bộ lịch sử chat của user sắp xếp theo thời gian
     List<AiChatMessage> findByUserIdOrderByCreatedAtAsc(Long userId);
     
-    // Lấy 10 tin nhắn gần nhất để làm ngữ cảnh cho AI
-    @Query(value = "SELECT * FROM ai_chat_messages WHERE nguoi_dung_id = :userId AND ngay_tao > :startDate ORDER BY ngay_tao DESC LIMIT :limit", nativeQuery = true)
-    List<AiChatMessage> findRecentMessagesWithLimit(
+    // Lấy tin nhắn gần nhất để làm ngữ cảnh cho AI (Sử dụng Pageable để giới hạn số lượng)
+    @Query("SELECT m FROM AiChatMessage m WHERE m.user.id = :userId AND m.createdAt > :startDate ORDER BY m.createdAt DESC")
+    List<AiChatMessage> findRecentMessages(
             @Param("userId") Long userId, 
             @Param("startDate") Timestamp startDate, 
-            @Param("limit") int limit);
+            org.springframework.data.domain.Pageable pageable);
 
     // Xóa lịch sử chat cũ hơn một mốc thời gian
     @Transactional

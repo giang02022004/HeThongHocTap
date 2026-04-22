@@ -6,6 +6,7 @@ import com.creativequiz.models.Course;
 import com.creativequiz.models.User;
 import com.creativequiz.dto.CourseSummaryDTO;
 import com.creativequiz.repository.AiChatMessageRepository;
+import com.creativequiz.repository.EnrollmentRepository;
 import com.creativequiz.repository.LessonRepository;
 import com.creativequiz.repository.UserRepository;
 import com.creativequiz.services.AIServiceClient;
@@ -24,6 +25,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 @RestController
 @RequestMapping("/api/ai")
@@ -49,6 +52,9 @@ public class AiController {
 
     @Autowired
     private AiChatMessageRepository chatMessageRepository;
+
+    @Autowired
+    private EnrollmentRepository enrollmentRepository;
 
     @Autowired
     private com.creativequiz.services.ProgressService progressService;
@@ -92,7 +98,15 @@ public class AiController {
 
     private ResponseEntity<?> generateAndSaveRoadmap(User user) {
         try {
-            List<Course> physicalCourses = courseService.getAllActiveCourses();
+            // Lấy danh sách ID các khóa học đã đăng ký để loại trừ
+            Set<Long> enrolledIds = enrollmentRepository.findByUserId(user.getId()).stream()
+                .map(en -> en.getCourse().getId())
+                .collect(Collectors.toSet());
+
+            List<Course> physicalCourses = courseService.getAllActiveCourses().stream()
+                .filter(c -> !enrolledIds.contains(c.getId()))
+                .collect(Collectors.toList());
+
             List<CourseSummaryDTO> courses = physicalCourses.stream()
                 .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
                 .collect(Collectors.toList());
@@ -123,9 +137,15 @@ public class AiController {
         if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
         Optional<User> user = userRepository.findById(currentUserId);
-        if (user.isEmpty()) return ResponseEntity.notFound().build();
-        
-        List<Course> physicalCourses = courseService.getAllActiveCourses();
+        // Lấy danh sách ID các khóa học đã đăng ký để lọc bỏ
+        Set<Long> enrolledIds = enrollmentRepository.findByUserId(currentUserId).stream()
+            .map(en -> en.getCourse().getId())
+            .collect(Collectors.toSet());
+
+        List<Course> physicalCourses = courseService.getAllActiveCourses().stream()
+            .filter(c -> !enrolledIds.contains(c.getId()))
+            .collect(Collectors.toList());
+
         List<CourseSummaryDTO> courses = physicalCourses.stream()
             .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
             .collect(Collectors.toList());
@@ -175,7 +195,8 @@ public class AiController {
 
         // 2. Lấy 10 tin nhắn gần nhất làm ngữ cảnh
         Timestamp oneDayAgo = new Timestamp(System.currentTimeMillis() - 24 * 60 * 60 * 1000);
-        List<AiChatMessage> contextHistory = chatMessageRepository.findRecentMessagesWithLimit(currentUserId, oneDayAgo, 10);
+        List<AiChatMessage> contextHistory = chatMessageRepository.findRecentMessages(currentUserId, oneDayAgo, PageRequest.of(0, 10));
+        contextHistory = new ArrayList<>(contextHistory);
         contextHistory.sort(Comparator.comparing(AiChatMessage::getCreatedAt));
 
         // 3. Lấy ngữ cảnh bài học
@@ -195,5 +216,18 @@ public class AiController {
         chatMessageRepository.save(assistantMsg);
 
         return ResponseEntity.ok(Map.of("response", aiResponse));
+    }
+
+    @PostMapping("/generate-quiz")
+    public ResponseEntity<?> generateQuiz(@RequestBody Map<String, String> payload) {
+        String content = payload.get("content");
+        String lessonTitle = payload.get("lessonTitle");
+        
+        if (content == null || content.isEmpty()) {
+            return ResponseEntity.badRequest().body("Nội dung bài học không được để trống!");
+        }
+
+        List<Map<String, Object>> questions = aiClient.generateQuiz(content, lessonTitle);
+        return ResponseEntity.ok(questions);
     }
 }

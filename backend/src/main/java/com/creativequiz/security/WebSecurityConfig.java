@@ -84,13 +84,17 @@ public class WebSecurityConfig {
             .accessDeniedHandler(accessDeniedHandler)
         )
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(auth -> 
-          auth.requestMatchers("/api/auth/**").permitAll()
+        .authorizeHttpRequests(auth -> auth
+              .requestMatchers("/api/auth/**").permitAll()
               .requestMatchers("/api/courses/**").permitAll()
-              .requestMatchers("/api/test/**").permitAll()
-              .requestMatchers("/h2-console/**").permitAll()
-              .requestMatchers("/api/ai/**").permitAll() // Tạm thời để permitAll để bạn test AI dễ dàng hơn
               .requestMatchers("/api/categories/**").permitAll()
+              .requestMatchers("/api/progress/**").permitAll()
+              .requestMatchers("/api/ai/**").permitAll()
+              .requestMatchers("/api/dashboard/stats").permitAll()
+              .requestMatchers("/api/test/**").permitAll()
+              .requestMatchers("/ws/**").permitAll()
+              .requestMatchers("/h2-console/**").permitAll()
+              .requestMatchers("/error").permitAll()
               .anyRequest().authenticated()
         );
     

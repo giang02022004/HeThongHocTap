@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.1",
+    "@stomp/stompjs": "^7.3.0",
     "@tailwindcss/vite": "^4.2.2",
     "antd": "^6.3.5",
     "axios": "^1.15.0",
@@ -19,7 +20,8 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-player": "^3.4.0",
-    "react-router-dom": "^7.14.0"
+    "react-router-dom": "^7.14.0",
+    "sockjs-client": "^1.6.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

@@ -5,3 +5,5 @@ langchain-ollama
 pydantic
 python-dotenv
 requests
+mysql-connector-python
+scikit-learn

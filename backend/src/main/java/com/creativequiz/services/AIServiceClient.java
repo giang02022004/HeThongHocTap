@@ -68,4 +68,17 @@ public class AIServiceClient {
             return error;
         }
     }
+
+    public List<Map<String, Object>> generateQuiz(String content, String lessonTitle) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("content", content);
+        request.put("lesson_title", lessonTitle);
+
+        try {
+            return restTemplate.postForObject(aiServiceUrl + "/ai/generate-quiz", request, List.class);
+        } catch (Exception e) {
+            System.err.println("Lỗi gọi AI generate quiz: " + e.getMessage());
+            return List.of();
+        }
+    }
 }

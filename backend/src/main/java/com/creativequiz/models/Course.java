@@ -43,10 +43,10 @@ public class Course {
     private Category category;
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties("course")
     private List<Lesson> lessons = new ArrayList<>();
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnore
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties("course")
     private List<Quiz> quizzes = new ArrayList<>();
 }

@@ -114,13 +114,13 @@ const AIChatBot = () => {
           >
             {/* Mesh Gradient Background Decor */}
             <div className="absolute inset-0 -z-10 overflow-hidden opacity-30 pointer-events-none">
-                <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-blue-400/30 rounded-full blur-[100px]" />
-                <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-indigo-400/30 rounded-full blur-[100px]" />
+                <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-primary/30 rounded-full blur-[100px]" />
+                <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-secondary/30 rounded-full blur-[100px]" />
             </div>
 
             {/* Premium Header */}
             <div 
-              className="bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-700 p-5 sm:p-6 text-white relative cursor-grab active:cursor-grabbing touch-none select-none"
+              className="bg-gradient-to-br from-primary via-secondary to-purple-800 p-5 sm:p-6 text-white relative cursor-grab active:cursor-grabbing touch-none select-none"
               onPointerDown={(e) => {
                 // Ignore minimizing button clicks
                 if (e.target.closest('button')) return;
@@ -131,11 +131,11 @@ const AIChatBot = () => {
                 <div className="flex items-center gap-3 sm:gap-4">
                   <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-2xl backdrop-blur-xl flex items-center justify-center relative border border-white/30 shadow-inner">
                       <Sparkles size={24} className="text-yellow-300 animate-pulse sm:scale-125" />
-                      <div className="absolute -bottom-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 bg-green-400 border-2 sm:border-4 border-indigo-600 rounded-full" />
+                      <div className="absolute -bottom-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 bg-green-400 border-2 sm:border-4 border-primary rounded-full" />
                   </div>
                   <div>
                     <h3 className="font-black text-[18px] sm:text-[20px] leading-tight tracking-tight">SmartBuddy AI</h3>
-                    <p className="text-[10px] sm:text-[12px] font-bold text-blue-100 uppercase tracking-widest opacity-80 mt-1">Trợ lý đặc quyền</p>
+                    <p className="text-[10px] sm:text-[12px] font-bold text-white/80 uppercase tracking-widest opacity-80 mt-1">Trợ lý đặc quyền</p>
                   </div>
                 </div>
                 <button 
@@ -163,14 +163,14 @@ const AIChatBot = () => {
                 >
                   <div className={`max-w-[85%] ${msg.role === 'user' ? 'flex flex-col items-end' : 'flex gap-4'}`}>
                     {msg.role === 'assistant' && (
-                       <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-lg border-2 border-white">
+                       <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-primary to-secondary text-white flex items-center justify-center shrink-0 shadow-lg border-2 border-white">
                           <Bot size={20} />
                        </div>
                     )}
                     <div className={`p-5 rounded-[24px] text-[15px] leading-relaxed shadow-[0_4px_12px_rgba(0,0,0,0.05)] ${
                       msg.role === 'user' 
-                      ? 'bg-gradient-to-tr from-indigo-600 to-blue-500 text-white rounded-tr-none' 
-                      : 'bg-white text-[#2b3674] rounded-tl-none border border-gray-100/50'
+                      ? 'bg-gradient-to-tr from-primary to-secondary text-white rounded-tr-none' 
+                      : 'bg-white text-text rounded-tl-none border border-gray-100/50'
                     }`}>
                       {msg.content}
                     </div>
@@ -189,7 +189,7 @@ const AIChatBot = () => {
                      <button
                        key={idx}
                        onClick={() => handleSend(s.prompt)}
-                       className="bg-white/60 hover:bg-white border border-blue-100/50 text-[#0050b3] text-[12px] font-bold px-4 py-2 rounded-full shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
+                       className="bg-transparent border border-primary/20 text-primary bg-primary/5 hover:bg-primary/10 text-[12px] font-bold px-4 py-2 rounded-full shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
                      >
                        {s.label}
                      </button>
@@ -200,13 +200,13 @@ const AIChatBot = () => {
               {isLoading && (
                 <div className="flex justify-start">
                   <div className="flex gap-4 items-center">
-                    <div className="w-10 h-10 rounded-2xl bg-white shadow-md text-[#0050b3] flex items-center justify-center border border-gray-100">
+                    <div className="w-10 h-10 rounded-2xl bg-white shadow-md text-primary flex items-center justify-center border border-gray-100">
                       <RefreshCw size={18} className="animate-spin" />
                     </div>
                     <div className="bg-white/80 p-5 rounded-[24px] rounded-tl-none border border-gray-100 flex gap-2">
-                      <span className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" />
-                      <span className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce [animation-delay:0.2s]" />
-                      <span className="w-2 h-2 bg-violet-400 rounded-full animate-bounce [animation-delay:0.4s]" />
+                      <span className="w-2 h-2 bg-primary rounded-full animate-bounce" />
+                      <span className="w-2 h-2 bg-secondary rounded-full animate-bounce [animation-delay:0.2s]" />
+                      <span className="w-2 h-2 bg-purple-400 rounded-full animate-bounce [animation-delay:0.4s]" />
                     </div>
                   </div>
                 </div>
@@ -222,14 +222,14 @@ const AIChatBot = () => {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSend()}
                   placeholder="Viết tin nhắn..."
-                  className="w-full pl-5 pr-12 py-4 sm:py-5 bg-white border border-gray-100 rounded-[24px] sm:rounded-[28px] text-[14px] sm:text-[15px] font-medium shadow-inner focus:ring-4 focus:ring-blue-500/10 transition-all outline-none placeholder:text-gray-400"
+                  className="w-full pl-5 pr-12 py-4 sm:py-5 bg-white border border-gray-100 rounded-[24px] sm:rounded-[28px] text-[14px] sm:text-[15px] font-medium shadow-inner focus:ring-4 focus:ring-primary/10 transition-all outline-none placeholder:text-gray-400"
                 />
                 <button 
                   onClick={() => handleSend()}
                   disabled={isLoading || !input.trim()}
                   className={`absolute right-2 top-2 bottom-2 w-10 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all ${
                     input.trim() 
-                    ? 'bg-gradient-to-tr from-indigo-600 to-blue-500 text-white shadow-xl shadow-blue-500/30 active:scale-90 cursor-pointer' 
+                    ? 'bg-gradient-to-tr from-primary to-secondary text-white shadow-xl shadow-primary/30 active:scale-90 cursor-pointer' 
                     : 'text-gray-300 bg-gray-50 cursor-not-allowed'
                   }`}
                 >
@@ -238,7 +238,7 @@ const AIChatBot = () => {
               </div>
               <div className="flex items-center justify-center gap-2 mt-4 opacity-40">
                 <Sparkles size={10} className="text-yellow-600" />
-                <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-[#2b3674]">
+                <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-text">
                   Powered by Llama 3 Advanced AI
                 </p>
               </div>
@@ -258,7 +258,7 @@ const AIChatBot = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsOpen(true)}
-            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center bg-primary hover:bg-secondary shadow-primary/30 text-white shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
           >
              <Bot size={26} />
           </motion.button>

@@ -303,8 +303,8 @@ const QuizSession = () => {
   const toggleModule = (idx) => setExpandedModules(prev => ({ ...prev, [idx]: !prev[idx] }));
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center">
-      <Loader2 className="animate-spin text-[#0050b3]" size={36}/>
+    <div className="min-h-screen flex items-center justify-center bg-surface">
+      <Loader2 className="animate-spin text-primary" size={36}/>
     </div>
   );
   if (!course) return null;
@@ -312,46 +312,46 @@ const QuizSession = () => {
   // Syllabus dựa vào dữ liệu thật
 
   return (
-    <div className="h-screen w-full flex flex-col bg-white font-sans text-[14px] text-[#333] overflow-hidden">
+    <div className="h-screen w-full flex flex-col bg-surface font-inter text-[14px] text-text overflow-hidden">
       
       {/* TOP HEADER */}
       <div className="flex-shrink-0 flex flex-col z-50">
-        <header className="h-[50px] border-b border-[#e8e8e8] flex items-center justify-between px-4 bg-white">
+        <header className="h-[50px] border-b border-gray-100 flex items-center justify-between px-4 bg-surface">
           <div className="flex items-center gap-4 flex-1">
-            <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-[#0050b3] hover:text-[#003a8c] font-medium transition-colors">
+            <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-primary hover:text-primary/80 font-bold transition-colors interactive-button">
               <ArrowLeft size={18} /> Quay lại
             </button>
             <div className="text-gray-300">|</div>
-            <div className="font-semibold text-[15px] text-[#333] truncate max-w-[700px]">
+            <div className="font-bold text-[15px] text-text truncate max-w-[700px]">
               {course.title}
             </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {/* Minh tiến độ nhỏ gọn ở Header */}
-            <div className="hidden md:flex items-center gap-2 bg-[#f0f5ff] px-3 py-1.5 rounded-full">
-              <div className="w-24 h-2 bg-[#d9d9d9] rounded-full overflow-hidden">
+            <div className="hidden md:flex items-center gap-2 bg-primary/10 px-3 py-1.5 rounded-full">
+              <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div 
-                  className="h-full bg-[#0050b3] rounded-full transition-all duration-500"
+                  className="h-full bg-primary rounded-full transition-all duration-500"
                   style={{ width: `${localPhanTram}%` }}
                 />
               </div>
-              <span className="text-[12px] font-bold text-[#0050b3]">{localPhanTram}%</span>
+              <span className="text-[12px] font-bold text-primary">{localPhanTram}%</span>
             </div>
-            <button className="text-[#595959] hover:text-[#333]"><Search size={18}/></button>
+            <button className="text-gray-500 hover:text-text transition-colors"><Search size={18}/></button>
           </div>
         </header>
 
         {/* Breadcrumb */}
-        <div className="h-[36px] bg-white border-b flex items-center px-4 text-[#595959] text-[13px]">
-          <span className="cursor-pointer hover:text-[#0050b3] font-medium">{course.title}</span>
+        <div className="h-[36px] bg-surface border-b border-gray-100 flex items-center px-4 text-gray-500 text-[13px]">
+          <span className="cursor-pointer hover:text-primary font-bold">{course.title}</span>
           <span className="mx-2 text-gray-400">›</span>
-          <span className="text-[#333] font-semibold">
+          <span className="text-text font-bold">
             {lessons[0]?.title || 'Bài giảng'}
           </span>
         </div>
 
         {/* Alert Banner */}
-        <div className="bg-[#ffe8e8] text-[#d32f2f] text-center py-1.5 text-[13px] font-medium border-b border-[#ffccc7]">
+        <div className="bg-warning/10 text-warning text-center py-1.5 text-[13px] font-bold border-b border-warning/20">
           Bản quyền học liệu thuộc về Nền tảng Học tập Suốt đời cho Công nhân Khu công nghiệp
         </div>
       </div>
@@ -360,58 +360,58 @@ const QuizSession = () => {
       <div className="flex flex-1 overflow-hidden">
         
         {/* LEFT SIDEBAR: Syllabus & Tiến độ */}
-        <aside className="w-[290px] border-r border-[#e8e8e8] hidden md:flex flex-col bg-white shrink-0">
-          <div className="p-3.5 font-bold text-[#333] border-b border-[#e8e8e8] text-[15px]">
+        <aside className="w-[290px] border-r border-gray-100 hidden md:flex flex-col bg-surface shrink-0">
+          <div className="p-3.5 font-bold text-text border-b border-gray-100 text-[15px]">
             Hướng dẫn học tập
           </div>
 
           {/* Progress Summary Bar */}
-          <div className="px-4 py-3 bg-[#f8f9ff] border-b border-[#e8e8e8]">
-            <div className="flex justify-between mb-1.5 text-[12px] font-medium">
-              <span className="text-[#595959]">Tiến độ hoàn thành</span>
-              <span className="font-bold text-[#0050b3]">{localBaiHoanThanh}/{localTongBai} bài</span>
+          <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
+            <div className="flex justify-between mb-1.5 text-[12px] font-bold">
+              <span className="text-gray-500">Tiến độ hoàn thành</span>
+              <span className="font-bold text-primary">{localBaiHoanThanh}/{localTongBai} bài</span>
             </div>
-            <div className="w-full h-2.5 bg-[#e8e8e8] rounded-full overflow-hidden">
+            <div className="w-full h-2.5 bg-gray-200 rounded-full overflow-hidden">
               <div 
-                className="h-full rounded-full bg-gradient-to-r from-[#0050b3] to-[#1890ff] transition-all duration-700"
+                className="h-full rounded-full bg-primary transition-all duration-700"
                 style={{ width: `${localPhanTram}%` }}
               />
             </div>
-            <div className="text-right text-[11px] text-[#0050b3] font-bold mt-1">{localPhanTram}%</div>
+            <div className="text-right text-[11px] text-primary font-bold mt-1">{localPhanTram}%</div>
           </div>
 
           <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
             {/* Module: Tổng quan */}
-            <div className="border-b border-[#f0f0f0]">
+            <div className="border-b border-gray-100">
               <div 
-                className="flex justify-between items-center px-4 py-3 cursor-pointer hover:bg-gray-50 bg-[#e6f7ff]"
+                className="flex justify-between items-center px-4 py-3 cursor-pointer hover:bg-gray-50 bg-primary/5 transition-colors"
                 onClick={() => toggleModule(0)}
               >
                 <div className="flex items-start gap-2">
-                  <Check size={15} className="text-[#0050b3] shrink-0 mt-0.5" strokeWidth={3} />
-                  <span className="text-[13px] font-bold uppercase text-[#0050b3]">TỔNG QUAN</span>
+                  <Check size={15} className="text-primary shrink-0 mt-0.5" strokeWidth={3} />
+                  <span className="text-[13px] font-bold uppercase text-primary">TỔNG QUAN</span>
                 </div>
                 {expandedModules[0] ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
               </div>
               {expandedModules[0] && (
                 <div>
-                  <div className="pl-10 pr-4 py-2.5 border-l-2 border-[#0050b3] bg-[#e6f7ff]">
-                    <div className="text-[13px] text-[#0050b3] font-semibold">Giới thiệu khóa học</div>
-                    <div className="text-[11px] text-gray-400 uppercase mt-0.5">VIDEO</div>
+                  <div className="pl-10 pr-4 py-2.5 border-l-2 border-primary bg-primary/5">
+                    <div className="text-[13px] text-primary font-bold">Giới thiệu khóa học</div>
+                    <div className="text-[11px] text-gray-400 uppercase mt-0.5 font-bold tracking-wider">VIDEO</div>
                   </div>
                 </div>
               )}
             </div>
 
             {/* Module: Bài học thật từ DB */}
-            <div className="border-b border-[#f0f0f0]">
+            <div className="border-b border-gray-100">
               <div 
-                className="flex justify-between items-center px-4 py-3 cursor-pointer hover:bg-gray-50"
+                className="flex justify-between items-center px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors"
                 onClick={() => toggleModule(1)}
               >
                 <div className="flex items-start gap-2">
-                  <div className="w-4 h-4 shrink-0 rounded-full border border-gray-300 mt-0.5 bg-white" />
-                  <span className="text-[13px] font-bold uppercase text-[#333]">NỘI DUNG HỌC TẬP</span>
+                  <div className="w-4 h-4 shrink-0 rounded-full border border-gray-300 mt-0.5 bg-surface" />
+                  <span className="text-[13px] font-bold uppercase text-text">NỘI DUNG HỌC TẬP</span>
                 </div>
                 {expandedModules[1] ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
               </div>
@@ -436,23 +436,23 @@ const QuizSession = () => {
                         className={`pl-10 pr-4 py-2.5 transition-colors border-l-2 ${
                            isLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
                         } ${
-                          isCurrent ? 'bg-[#e6f7ff] border-[#0050b3]' : 'border-transparent hover:bg-gray-50'
+                          isCurrent ? 'bg-primary/5 border-primary' : 'border-transparent hover:bg-gray-50'
                         }`}
                       >
                         <div className="flex items-start gap-2">
                           {isCompleted ? (
-                            <CheckCircle2 size={14} className="text-[#52c41a] shrink-0 mt-0.5" fill="#f6ffed" />
+                            <CheckCircle2 size={14} className="text-success shrink-0 mt-0.5" />
                           ) : isLocked ? (
                             <GraduationCap size={14} className="text-gray-300 shrink-0 mt-0.5" />
                           ) : (
-                            <CircleDot size={14} className={`shrink-0 mt-0.5 ${isCurrent ? 'text-[#0050b3]' : 'text-gray-300'}`} />
+                            <CircleDot size={14} className={`shrink-0 mt-0.5 ${isCurrent ? 'text-primary' : 'text-gray-300'}`} />
                           )}
                           <div>
-                            <div className={`text-[13px] leading-snug flex items-center gap-1.5 ${isCurrent ? 'text-[#0050b3] font-semibold' : 'text-[#333]'}`}>
+                            <div className={`text-[13px] leading-snug flex items-center gap-1.5 ${isCurrent ? 'text-primary font-bold' : 'text-text font-medium'}`}>
                               {lesson.title || `Bài ${idx + 1}`}
-                              {isLocked && <span className="text-[10px] bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded">Khóa</span>}
+                              {isLocked && <span className="text-[10px] bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded font-bold">Khóa</span>}
                             </div>
-                            <div className="text-[11px] text-gray-400 uppercase mt-0.5 tracking-wide">VIDEO + QUIZ</div>
+                            <div className="text-[11px] text-gray-400 uppercase mt-0.5 tracking-wider font-bold">VIDEO + QUIZ</div>
                           </div>
                         </div>
                       </div>
@@ -464,11 +464,11 @@ const QuizSession = () => {
 
             {/* Skills complete indicator */}
             {tienDo.phanTram === 100 && (
-              <div className="mx-4 my-3 p-3 bg-[#f6ffed] border border-[#b7eb8f] rounded-lg flex items-center gap-2">
-                <CheckCircle2 size={18} className="text-[#52c41a] shrink-0" />
+              <div className="mx-4 my-3 p-3 bg-success/10 border border-success/30 rounded-lg flex items-center gap-2">
+                <CheckCircle2 size={18} className="text-success shrink-0" />
                 <div>
-                  <div className="text-[13px] font-bold text-[#389e0d]">Hoàn thành khóa học!</div>
-                  <div className="text-[11px] text-[#52c41a]">Bạn đã học xong tất cả bài</div>
+                  <div className="text-[13px] font-bold text-success">Hoàn thành khóa học!</div>
+                  <div className="text-[11px] text-success/80">Bạn đã học xong tất cả bài</div>
                 </div>
               </div>
             )}
@@ -476,16 +476,16 @@ const QuizSession = () => {
         </aside>
 
         {/* CENTER: Video & Quiz */}
-        <main className="flex-1 overflow-y-auto bg-white" style={{ scrollbarWidth: 'none' }}>
+        <main className="flex-1 overflow-y-auto bg-surface" style={{ scrollbarWidth: 'none' }}>
           <div className="max-w-[850px] mx-auto p-6 md:p-8">
 
             {/* Tabs */}
             <div className="flex justify-end mb-2">
-              <div className="flex overflow-hidden rounded-md border border-[#0050b3]">
+              <div className="flex overflow-hidden rounded-md border border-primary">
                 {['video', 'read', 'infographic'].map((tab, i) => (
                   <button key={tab}
                     onClick={() => setActiveMediaTab(tab)}
-                    className={`flex items-center gap-2 px-4 py-1.5 text-[13px] font-medium transition-colors ${i > 0 ? 'border-l border-[#0050b3]' : ''} ${activeMediaTab === tab ? 'bg-[#0050b3] text-white' : 'bg-white text-[#0050b3] hover:bg-blue-50'}`}
+                    className={`flex items-center gap-2 px-4 py-1.5 text-[13px] font-bold transition-colors ${i > 0 ? 'border-l border-primary' : ''} ${activeMediaTab === tab ? 'bg-primary text-white' : 'bg-surface text-primary hover:bg-primary/5'}`}
                   >
                     {tab === 'video' && <Video size={14} />}
                     {tab === 'read' && <FileText size={14} />}
@@ -498,8 +498,8 @@ const QuizSession = () => {
 
             {/* Video / Content Rendering */}
             <div className="mb-4">
-              <h3 className="text-[18px] font-bold text-[#333] mb-3 flex items-center gap-2">
-                <PlayCircle size={22} className="text-[#0050b3]" />
+              <h3 className="text-[18px] font-bold text-text mb-3 flex items-center gap-2">
+                <PlayCircle size={22} className="text-primary" />
                 {currentLesson?.title || course.title}
               </h3>
               
@@ -518,7 +518,7 @@ const QuizSession = () => {
                       </video>
                       {videoUrl && (
                         <div className="text-[10px] text-gray-400 mt-2 text-center break-all px-4 font-mono">
-                          Video Source: <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="hover:text-[#0050b3] underline">{videoUrl}</a>
+                          Video Source: <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="hover:text-primary underline">{videoUrl}</a>
                         </div>
                       )}
                     </div>
@@ -532,9 +532,9 @@ const QuizSession = () => {
               )}
 
               {activeMediaTab === 'read' && (
-                <div className="w-full min-h-[400px] bg-white border border-[#e8e8e8] p-8 rounded-md shadow-sm animate-in fade-in duration-500">
+                <div className="w-full min-h-[400px] bg-surface border border-gray-100 p-8 rounded-md soft-shadow animate-in fade-in duration-500">
                    {readingText ? (
-                      <div className="prose max-w-none text-[#333] leading-relaxed whitespace-pre-line">
+                      <div className="prose max-w-none text-text leading-relaxed whitespace-pre-line">
                          {readingText}
                       </div>
                    ) : (
@@ -547,7 +547,7 @@ const QuizSession = () => {
               )}
 
               {activeMediaTab === 'infographic' && (
-                <div className="w-full bg-gray-50 border border-[#e8e8e8] rounded-md overflow-hidden animate-in zoom-in-95 duration-500">
+                <div className="w-full bg-gray-50 border border-gray-100 rounded-md overflow-hidden animate-in zoom-in-95 duration-500">
                    {infographicUrl ? (
                       <img src={infographicUrl} alt="Infographic" className="w-full h-auto" />
                    ) : (
@@ -564,33 +564,33 @@ const QuizSession = () => {
                 <button
                   onClick={() => danhDauHoanThanh(currentLessonId)}
                   disabled={markingDone}
-                  className="mt-6 flex items-center gap-2 px-6 py-3 bg-[#f6ffed] border border-[#b7eb8f] text-[#389e0d] rounded-xl hover:bg-[#d9f7be] transition-all font-bold text-[14px] shadow-sm active:scale-95"
+                  className="mt-6 flex items-center gap-2 px-6 py-3 bg-success/10 border border-success/30 text-success rounded-md hover:bg-success/20 transition-all font-bold text-[14px] shadow-sm active:scale-95"
                 >
                   {markingDone ? <Loader2 size={16} className="animate-spin" /> : <Check size={18} strokeWidth={3} />}
                   Tôi đã học xong phần này
                 </button>
               )}
               {currentLessonId && tienDo.tiendoBaiHoc?.[currentLessonId]?.daXemVideo && (
-                <div className="mt-6 flex items-center gap-2 px-6 py-3 bg-[#f6ffed] border border-[#b7eb8f] text-[#52c41a] rounded-xl text-[14px] font-bold">
+                <div className="mt-6 flex items-center gap-2 px-6 py-3 bg-success/10 border border-success/30 text-success rounded-md text-[14px] font-bold">
                   <CheckCircle2 size={18} /> Bài học đã hoàn thành ✓
                 </div>
               )}
             </div>
 
-            <hr className="border-[#f0f0f0] my-8" />
+            <hr className="border-gray-100 my-8" />
 
             {/* Quiz Section */}
             {finished && (
-              <div className="mb-6 p-5 bg-[#e6f7ff] border border-[#91d5ff] rounded-xl text-center">
-                <div className="text-3xl font-black text-[#0050b3] mb-1">{score}/100</div>
-                <div className="text-[#595959]">điểm tổng kết — Tiến độ đã được ghi nhận!</div>
+              <div className="mb-6 p-5 bg-primary/5 border border-primary/30 rounded-md text-center">
+                <div className="text-3xl font-black text-primary mb-1">{score}/100</div>
+                <div className="text-gray-500">điểm tổng kết — Tiến độ đã được ghi nhận!</div>
               </div>
             )}
 
-            <h3 className="text-[20px] font-bold text-[#333] mb-6 border-b pb-3">Câu hỏi tương tác</h3>
+            <h3 className="text-[20px] font-bold text-text mb-6 border-b border-gray-100 pb-3">Câu hỏi tương tác</h3>
             
             {(!questions || questions.length === 0) ? (
-              <div className="text-center py-10 text-[#8c8c8c] bg-gray-50 rounded-xl border-2 border-dashed">
+              <div className="text-center py-10 text-gray-400 bg-gray-50 rounded-md border-2 border-dashed border-gray-200">
                 Chưa có câu hỏi tương tác nào được thiết lập cho khóa học này.
               </div>
             ) : (
@@ -605,22 +605,22 @@ const QuizSession = () => {
                   if (isTrueFalse) huongDan = 'Chọn Đúng hoặc Sai';
 
                   return (
-                    <div key={q.id} className="bg-white border border-[#e8e8e8] rounded-xl shadow-sm">
-                      <div className="bg-[#f8f9ff] border-b px-5 py-3 rounded-t-xl">
-                        <span className="font-bold text-[#333]">{qIdx + 1}. {huongDan}</span>
+                    <div key={q.id} className="bg-surface border border-gray-100 rounded-md soft-shadow">
+                      <div className="bg-gray-50 border-b border-gray-100 px-5 py-3 rounded-t-md">
+                        <span className="font-bold text-text">{qIdx + 1}. {huongDan}</span>
                       </div>
                       <div className="p-5">
-                        <div className="text-[15px] text-[#333] mb-4 font-medium">{q.text}</div>
+                        <div className="text-[15px] text-text mb-4 font-medium">{q.text}</div>
                         <div className="flex flex-col gap-2.5">
                           {q.options.map(opt => {
                             const isSelected = (answers[q.id] || []).includes(opt.id);
-                            let cls = "flex items-start gap-3 p-3 border rounded-lg cursor-pointer transition-colors ";
+                            let cls = "flex items-start gap-3 p-3 border rounded-md cursor-pointer transition-colors ";
                             if (!finished) {
-                              cls += isSelected ? 'border-[#0050b3] bg-[#e6f7ff]' : 'border-[#e8e8e8] hover:bg-gray-50';
+                              cls += isSelected ? 'border-primary bg-primary/5' : 'border-gray-100 hover:bg-gray-50/50';
                             } else {
-                              if (opt.isCorrect) cls += 'border-[#52c41a] bg-[#f6ffed]';
-                              else if (isSelected) cls += 'border-[#ff4d4f] bg-[#fff1f0]';
-                              else cls += 'border-[#e8e8e8] opacity-50';
+                              if (opt.isCorrect) cls += 'border-success bg-success/10';
+                              else if (isSelected) cls += 'border-danger bg-danger/10';
+                              else cls += 'border-gray-100 opacity-50';
                             }
                             return (
                               <label 
@@ -630,12 +630,12 @@ const QuizSession = () => {
                               >
                                 <div className="pt-0.5 shrink-0">
                                   <div className={`w-4.5 h-4.5 border-2 flex items-center justify-center transition-all ${
-                                    isMulti ? 'rounded-md' : 'rounded-full'
-                                  } ${isSelected ? 'bg-[#0050b3] border-[#0050b3]' : 'border-[#d9d9d9] bg-white'}`}>
+                                    isMulti ? 'rounded-sm' : 'rounded-full'
+                                  } ${isSelected ? 'bg-primary border-primary' : 'border-gray-300 bg-surface'}`}>
                                     {isSelected && <Check size={12} className="text-white" strokeWidth={4} />}
                                   </div>
                                 </div>
-                                <span className="text-[14px] text-[#333] leading-relaxed flex-1" dangerouslySetInnerHTML={{ __html: opt.text }} />
+                                <span className="text-[14px] text-text leading-relaxed flex-1" dangerouslySetInnerHTML={{ __html: opt.text }} />
                               </label>
                             );
                           })}
@@ -650,15 +650,15 @@ const QuizSession = () => {
                     {isLastLesson ? (
                       <button 
                         onClick={handleSubmit}
-                        className="bg-[#0050b3] hover:bg-[#003a8c] text-white font-bold py-3 px-10 rounded-xl shadow-lg transition-colors flex items-center gap-2 mx-auto"
+                        className="bg-primary hover:bg-secondary text-white font-bold py-3 px-10 rounded-md shadow-lg transition-colors flex items-center gap-2 mx-auto interactive-button"
                       >
                         Kết thúc & Nộp bài
                       </button>
                     ) : isCurrentLessonAnswered ? (
                       <div className="flex flex-col items-center gap-4">
-                        <div className="bg-[#f6ffed] border border-[#b7eb8f] p-4 rounded-xl inline-block w-full max-w-[500px]">
-                           <p className="text-[#389e0d] font-bold text-[15px] mb-1"> Tuyệt vời! Bạn đã trả lời xong phần này.</p>
-                           <p className="text-[#52c41a] text-[13px]">Bản nháp đã được lưu. Bạn có thể tiếp tục sang nội dung mới.</p>
+                        <div className="bg-success/10 border border-success/30 p-4 rounded-md inline-block w-full max-w-[500px]">
+                           <p className="text-success font-bold text-[15px] mb-1"> Tuyệt vời! Bạn đã trả lời xong phần này.</p>
+                           <p className="text-success/80 text-[13px]">Bản nháp đã được lưu. Bạn có thể tiếp tục sang nội dung mới.</p>
                         </div>
                         <button 
                          onClick={() => {
@@ -666,20 +666,20 @@ const QuizSession = () => {
                            if (nextLesson) setCurrentLessonId(nextLesson.id);
                            window.scrollTo(0, 0);
                          }}
-                         className="bg-[#52c41a] hover:bg-[#389e0d] text-white font-bold py-3 px-12 rounded-xl shadow-lg transition-colors flex items-center gap-2"
+                         className="bg-success hover:bg-success/80 text-white font-bold py-3 px-12 rounded-md shadow-lg transition-colors flex items-center gap-2 interactive-button"
                         >
                           Bài học tiếp theo <ChevronsRight size={20} />
                         </button>
                       </div>
                     ) : (
-                      <div className="bg-[#f6ffed] border border-[#b7eb8f] p-4 rounded-xl inline-block">
-                        <p className="text-[#389e0d] font-bold text-[15px] mb-1">Cần hoàn thành các câu hỏi trên để mở bài tiếp theo</p>
-                        <p className="text-[#52c41a] text-[13px]">Sau khi trả lời xong, hệ thống sẽ tự động lưu và mở khóa bài mới ở thanh bên.</p>
+                      <div className="bg-success/10 border border-success/30 p-4 rounded-md inline-block">
+                        <p className="text-success font-bold text-[15px] mb-1">Cần hoàn thành các câu hỏi trên để mở bài tiếp theo</p>
+                        <p className="text-success/80 text-[13px]">Sau khi trả lời xong, hệ thống sẽ tự động lưu và mở khóa bài mới ở thanh bên.</p>
                       </div>
                     )}
                     <div className="flex flex-col items-center gap-1 mt-3">
-                      <p className="text-[12px] text-[#8c8c8c]">Tiến độ của bạn sẽ được cộng dồn đến bài cuối cùng</p>
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#52c41a] font-medium bg-[#f6ffed] px-2 py-0.5 rounded-full border border-[#b7eb8f]">
+                      <p className="text-[12px] text-gray-400">Tiến độ của bạn sẽ được cộng dồn đến bài cuối cùng</p>
+                      <div className="flex items-center gap-1.5 text-[11px] text-success font-bold bg-success/10 px-2 py-0.5 rounded-full border border-success/30">
                          <Check size={10} strokeWidth={4} />
                          Bản nháp được đồng bộ tự động
                       </div>
@@ -693,9 +693,9 @@ const QuizSession = () => {
         </main>
 
         {/* RIGHT SIDEBAR: Notes */}
-        <aside className="w-[280px] border-l border-[#e8e8e8] hidden xl:flex flex-col bg-white shrink-0">
-          <div className="flex border-b border-[#e8e8e8]">
-            <div className="border-b-2 border-[#0050b3] text-[#0050b3] px-4 py-3.5 font-bold flex items-center gap-2 text-[15px] relative top-[1px]">
+        <aside className="w-[280px] border-l border-gray-100 hidden xl:flex flex-col bg-surface shrink-0">
+          <div className="flex border-b border-gray-100">
+            <div className="border-b-2 border-primary text-primary px-4 py-3.5 font-bold flex items-center gap-2 text-[15px] relative top-[1px]">
               <ChevronsRight size={18} /> Ghi chép
             </div>
           </div>
@@ -707,26 +707,26 @@ const QuizSession = () => {
               value={noteText}
               onChange={e => setNoteText(e.target.value)}
               placeholder="Nhập ghi chú của bạn..."
-              className="w-full h-[200px] border border-[#d9d9d9] rounded-lg p-3 text-[14px] resize-none outline-none focus:border-[#0050b3] hover:border-[#0050b3] transition-colors"
+              className="w-full h-[200px] border border-gray-300 rounded-md p-3 text-[14px] resize-none outline-none focus:border-primary hover:border-primary transition-colors bg-surface text-text"
             />
-            <button className="mt-3 w-full py-2 bg-[#fb8c00] hover:bg-[#e65100] text-white rounded-lg text-[14px] font-medium transition-colors flex items-center justify-center gap-2 shadow-sm">
+            <button className="mt-3 w-full py-2 bg-warning hover:bg-warning/80 text-white rounded-md text-[14px] font-bold transition-colors flex items-center justify-center gap-2 shadow-sm interactive-button">
               <Check size={16}/> Lưu ghi chép
             </button>
           </div>
 
           {/* Mini tiến độ trong sidebar phải */}
-          <div className="border-t p-4">
-            <div className="text-[12px] font-bold text-[#a3aed1] mb-2 uppercase tracking-wide">Tiến độ của bạn</div>
+          <div className="border-t border-gray-100 p-4">
+            <div className="text-[12px] font-bold text-gray-400 mb-2 uppercase tracking-wider">Tiến độ của bạn</div>
             <div className="flex items-center gap-3 mb-2">
-              <div className="flex-1 h-3 bg-[#f0f0f0] rounded-full overflow-hidden">
+              <div className="flex-1 h-3 bg-gray-200 rounded-full overflow-hidden">
                 <div 
-                  className="h-full rounded-full bg-gradient-to-r from-[#0050b3] to-[#1890ff] transition-all duration-700"
+                  className="h-full rounded-full bg-primary transition-all duration-700"
                   style={{ width: `${localPhanTram}%` }}
                 />
               </div>
-              <span className="text-[13px] font-black text-[#0050b3] shrink-0">{localPhanTram}%</span>
+              <span className="text-[13px] font-black text-primary shrink-0">{localPhanTram}%</span>
             </div>
-            <p className="text-[11px] text-gray-400">{localBaiHoanThanh} / {localTongBai} bài học đã hoàn thành</p>
+            <p className="text-[11px] text-gray-400 font-medium">{localBaiHoanThanh} / {localTongBai} bài học đã hoàn thành</p>
           </div>
         </aside>
       </div>

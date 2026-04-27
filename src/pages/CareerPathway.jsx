@@ -145,24 +145,24 @@ const CareerPathway = () => {
   const overallProgress = totalCareerCourses > 0 ? Math.round((totalCompleted / totalCareerCourses) * 100) : 0;
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center bg-white text-[#0050b3] font-bold">
-       <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }} className="w-10 h-10 border-4 border-t-transparent border-[#0050b3] rounded-full" />
+    <div className="min-h-screen flex items-center justify-center bg-surface text-primary font-bold">
+       <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }} className="w-10 h-10 border-4 border-t-transparent border-primary rounded-full" />
        <span className="ml-4">Đang chuẩn bị lộ trình của bạn...</span>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#f8faff] text-[#2b3674] font-sans pb-20">
+    <div className="min-h-screen bg-gray-50/50 text-text font-inter pb-20">
       {/* Top Bar */}
-      <nav className="bg-white px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-50">
+      <nav className="bg-surface px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-50">
         <button 
           onClick={() => navigate('/')}
-          className="flex items-center gap-2 text-[#707eae] hover:text-[#0050b3] transition-colors font-medium"
+          className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors font-bold interactive-button"
         >
           <ArrowLeft size={20} /> Quay lại Trang chủ
         </button>
         <div className="flex items-center gap-3">
-          <div className="bg-[#e0e5f2] px-3 py-1 rounded-full text-[12px] font-bold text-[#707eae]">
+          <div className="bg-primary/10 px-3 py-1 rounded-full text-[12px] font-bold text-primary">
             {overallProgress >= 100 ? 'QUẢN LÝ TỐI CAO' : overallProgress >= 75 ? 'BẬC 4' : overallProgress >= 50 ? 'BẬC 3' : overallProgress >= 25 ? 'BẬC 2' : 'TÂN BINH'}
           </div>
         </div>
@@ -175,10 +175,10 @@ const CareerPathway = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <h1 className="text-[40px] font-black tracking-tight mb-4 flex items-center justify-center gap-3">
-              <Map className="text-[#0050b3] w-10 h-10" /> Lộ Trình Thăng Tiến Của Bạn
+            <h1 className="text-[40px] font-bold tracking-tight mb-4 flex items-center justify-center gap-3">
+              <Map className="text-primary w-10 h-10" /> Lộ Trình Thăng Tiến Của Bạn
             </h1>
-            <p className="text-[#707eae] text-[18px] max-w-[700px] mx-auto leading-relaxed">
+            <p className="text-gray-500 text-[18px] max-w-[700px] mx-auto leading-relaxed">
               Khám phá hành trình từ một công nhân mới đến quản lý sản xuất hiện đại. 
               Mỗi bước đi là một cột mốc đánh dấu sự trưởng thành và kỹ năng mới.
             </p>
@@ -186,25 +186,25 @@ const CareerPathway = () => {
         </div>
 
         {/* Global Progress Bar */}
-        <div className="mb-20 bg-white p-6 rounded-3xl shadow-xl shadow-blue-500/5 border border-blue-50/50">
+        <div className="mb-20 bg-surface p-6 rounded-md soft-shadow border border-gray-100">
           <div className="flex justify-between items-end mb-4 px-2">
             <div>
-              <p className="text-[#707eae] text-[14px] font-bold uppercase tracking-wider mb-1">Tiến trình sự nghiệp</p>
-              <h3 className="text-[24px] font-black">{overallProgress}% Hoàn thành</h3>
+              <p className="text-gray-500 text-[14px] font-bold uppercase tracking-wider mb-1">Tiến trình sự nghiệp</p>
+              <h3 className="text-[24px] font-bold text-text">{overallProgress}% Hoàn thành</h3>
             </div>
             <div className="text-right">
-              <p className="text-[#707eae] text-[14px] font-bold uppercase tracking-wider mb-1">Mục tiêu tiếp theo</p>
-              <h3 className="text-[24px] font-black text-yellow-500">
+              <p className="text-gray-500 text-[14px] font-bold uppercase tracking-wider mb-1">Mục tiêu tiếp theo</p>
+              <h3 className="text-[24px] font-bold text-warning">
                 {processedMilestones.find(m => m.status === 'current')?.title || 'Hoàn thành lộ trình'}
               </h3>
             </div>
           </div>
-          <div className="h-4 w-full bg-[#f4f7fe] rounded-full overflow-hidden relative">
+          <div className="h-4 w-full bg-gray-100 rounded-full overflow-hidden relative">
             <motion.div 
               initial={{ width: 0 }}
               animate={{ width: `${overallProgress}%` }}
               transition={{ duration: 1.5, ease: "easeOut" }}
-              className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full"
+              className="h-full bg-primary rounded-full"
             />
             <div className="absolute top-0 right-[55%] h-full w-[2px] bg-white opacity-50 shadow-[0_0_10px_white]" />
           </div>
@@ -213,7 +213,7 @@ const CareerPathway = () => {
         {/* The Roadmap Timeline */}
         <div className="relative">
           {/* Vertical Connecting Line */}
-          <div className="absolute left-[30px] md:left-1/2 top-0 bottom-0 w-[4px] bg-blue-100/50 -translate-x-1/2 rounded-full hidden md:block"></div>
+          <div className="absolute left-[30px] md:left-1/2 top-0 bottom-0 w-[4px] bg-primary/20 -translate-x-1/2 rounded-full hidden md:block"></div>
 
           <div className="space-y-24 relative">
             {processedMilestones.map((m, idx) => {
@@ -233,40 +233,40 @@ const CareerPathway = () => {
                   >
                     <div 
                       onClick={() => setSelectedMilestone(selectedMilestone === m.id ? null : m.id)}
-                      className={`cursor-pointer p-8 rounded-[32px] transition-all duration-300 border-2 ${
+                      className={`cursor-pointer p-8 rounded-md soft-shadow transition-all duration-300 border ${
                         isCurrent 
-                        ? 'bg-white border-yellow-400 shadow-2xl shadow-yellow-500/10' 
+                        ? 'bg-surface border-warning' 
                         : isLocked 
                         ? 'bg-gray-50 border-gray-100 opacity-80' 
-                        : 'bg-white border-transparent shadow-xl shadow-blue-500/5 hover:-translate-y-2'
+                        : 'bg-surface border-gray-100 hover:border-primary hover:-translate-y-1'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-4">
-                        <span className={`text-[12px] font-black uppercase tracking-widest px-3 py-1 rounded-full ${
-                          isCompleted ? 'bg-green-100 text-green-600' : isCurrent ? 'bg-yellow-100 text-yellow-600' : 'bg-gray-100 text-gray-400'
+                        <span className={`text-[12px] font-bold uppercase tracking-widest px-3 py-1 rounded-sm ${
+                          isCompleted ? 'bg-success/10 text-success' : isCurrent ? 'bg-warning/10 text-warning' : 'bg-gray-100 text-gray-400'
                         }`}>
                           {isCompleted ? 'Đã đạt' : isCurrent ? 'Đang thực hiện' : 'Chưa mở khóa'}
                         </span>
                         {isLocked && <Lock size={16} className="text-gray-400" />}
-                        {isCompleted && <CheckCircle2 size={20} className="text-green-500" />}
+                        {isCompleted && <CheckCircle2 size={20} className="text-success" />}
                       </div>
 
-                      <h2 className="text-[26px] font-black mb-1 group-hover:text-[#0050b3] transition-colors">{m.title}</h2>
-                      <p className="text-[#0050b3] font-bold text-[16px] mb-4">{m.subtitle}</p>
-                      <p className="text-[#707eae] text-[15px] leading-relaxed mb-6">{m.description}</p>
+                      <h2 className="text-[26px] font-bold mb-1 text-text group-hover:text-primary transition-colors">{m.title}</h2>
+                      <p className="text-primary font-bold text-[16px] mb-4">{m.subtitle}</p>
+                      <p className="text-gray-500 text-[15px] leading-relaxed mb-6">{m.description}</p>
                       
                         {m.totalCount > 0 ? (
-                          <span className="bg-blue-50 text-[#0050b3] px-3 py-1 rounded-lg text-[12px] font-black border border-blue-100 flex items-center gap-2">
+                          <span className="bg-primary/10 text-primary px-3 py-1 rounded-md text-[12px] font-bold border border-primary/20 flex items-center gap-2">
                              <CheckCircle2 size={12} />
                              Tiến độ: {m.completedCount}/{m.totalCount} khóa
                           </span>
                         ) : (
-                          <span className="bg-gray-50 text-gray-400 px-3 py-1 rounded-lg text-[12px] font-bold border border-gray-100 italic">
+                          <span className="bg-gray-50 text-gray-400 px-3 py-1 rounded-md text-[12px] font-bold border border-gray-100 italic inline-block mb-2">
                              Đang cập nhật bài giảng
                           </span>
                         )}
                         {m.status === 'current' && m.totalCount > 0 && (
-                          <span className="bg-yellow-50 text-yellow-700 px-3 py-1 rounded-lg text-[11px] font-bold border border-yellow-100 animate-pulse">
+                          <span className="bg-warning/10 text-warning px-3 py-1 rounded-md text-[11px] font-bold border border-warning/20 animate-pulse mt-2 inline-block">
                              Cần xong {m.totalCount} bài để thăng cấp
                           </span>
                         )}
@@ -280,36 +280,36 @@ const CareerPathway = () => {
                               className="overflow-hidden"
                             >
                               <div className="mt-8 pt-8 border-t border-gray-100">
-                                <h4 className="font-black text-[14px] uppercase tracking-widest text-[#707eae] mb-4">Các khóa học yêu cầu:</h4>
+                                <h4 className="font-bold text-[14px] uppercase tracking-widest text-gray-500 mb-4">Các khóa học yêu cầu:</h4>
                                 <div className="space-y-4">
                                   {m.realCourses.length > 0 ? (
                                     m.realCourses.map((course) => (
                                       <div 
                                         key={course.id}
                                         onClick={(e) => { e.stopPropagation(); navigate('/'); /* Hoặc navigate to course */ }}
-                                        className={`p-4 rounded-2xl border transition-all ${
+                                        className={`p-4 rounded-md border transition-all ${
                                           course.isCompleted 
-                                          ? 'bg-green-50/50 border-green-100' 
-                                          : course.isEnrolled ? 'bg-blue-50/50 border-blue-100' : 'bg-white border-gray-100 hover:border-blue-300'
+                                          ? 'bg-success/5 border-success/20' 
+                                          : course.isEnrolled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-gray-100 hover:border-primary/50'
                                         }`}
                                       >
                                         <div className="flex items-center justify-between mb-2">
-                                          <h5 className="font-bold text-[15px] text-[#2b3674]">{course.title}</h5>
+                                          <h5 className="font-bold text-[15px] text-text">{course.title}</h5>
                                           {course.isCompleted ? (
-                                             <CheckCircle2 size={16} className="text-green-500" />
+                                             <CheckCircle2 size={16} className="text-success" />
                                           ) : course.isEnrolled ? (
-                                             <div className="text-[11px] font-bold text-blue-500">{course.progress}%</div>
+                                             <div className="text-[11px] font-bold text-primary">{course.progress}%</div>
                                           ) : (
                                              <ChevronRight size={16} className="text-gray-300" />
                                           )}
                                         </div>
-                                        <p className="text-[12px] text-[#707eae] line-clamp-1">{course.description}</p>
+                                        <p className="text-[12px] text-gray-500 line-clamp-1">{course.description}</p>
                                       </div>
                                     ))
                                   ) : (
                                     <div className="space-y-3">
                                       {m.defaultReqs.map((r, i) => (
-                                        <li key={i} className="flex items-center gap-3 text-[14px] font-medium text-[#c0c0c0] italic">
+                                        <li key={i} className="flex items-center gap-3 text-[14px] font-medium text-gray-400 italic">
                                           <div className="w-2 h-2 rounded-full bg-gray-200" />
                                           {r} (Đang cập nhật bài giảng)
                                         </li>
@@ -319,8 +319,8 @@ const CareerPathway = () => {
                                 </div>
                                 <button 
                                   onClick={(e) => { e.stopPropagation(); navigate('/'); }}
-                                  className={`w-full mt-8 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all ${
-                                    isLocked ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-[#0050b3] text-white hover:bg-black'
+                                  className={`w-full mt-8 py-3 rounded-md font-bold flex items-center justify-center gap-2 transition-all interactive-button ${
+                                    isLocked ? 'bg-gray-200 text-gray-500 cursor-not-allowed pointer-events-none' : 'bg-primary text-white hover:bg-secondary'
                                   }`}
                                 >
                                   {isCompleted ? 'Xem lại bài học' : isLocked ? 'Cần đạt cấp trước' : 'Bắt đầu học ngay'}
@@ -337,8 +337,8 @@ const CareerPathway = () => {
                   <div className="absolute left-[30px] md:left-1/2 -translate-x-1/2 z-10">
                     <motion.div
                       whileHover={{ scale: 1.2 }}
-                      className={`w-[60px] h-[60px] rounded-full flex items-center justify-center shadow-xl border-[4px] border-white transition-colors cursor-pointer ${
-                         isCompleted ? 'bg-green-500 text-white' : isCurrent ? 'bg-yellow-500 text-white ring-8 ring-yellow-500/20' : 'bg-white text-gray-300'
+                      className={`w-[60px] h-[60px] rounded-full flex items-center justify-center soft-shadow border-[4px] border-surface transition-colors cursor-pointer ${
+                         isCompleted ? 'bg-success text-white' : isCurrent ? 'bg-warning text-white ring-8 ring-warning/20' : 'bg-surface text-gray-300'
                       }`}
                     >
                       {isCompleted ? <Award size={28} /> : m.icon}
@@ -354,17 +354,17 @@ const CareerPathway = () => {
         </div>
 
         {/* Footer Card */}
-        <div className="mt-32 bg-black text-white p-12 rounded-[40px] text-center relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl"></div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/20 rounded-full translate-y-1/2 -translate-x-1/2 blur-3xl"></div>
+        <div className="mt-32 bg-primary text-white p-12 rounded-xl text-center relative overflow-hidden soft-shadow">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl"></div>
+          <div className="absolute bottom-0 left-0 w-64 h-64 bg-secondary/30 rounded-full translate-y-1/2 -translate-x-1/2 blur-3xl"></div>
           
-          <h2 className="text-[32px] font-black mb-4 relative z-10 text-[#fdb813]">Tương lai nằm trong tầm tay bạn</h2>
-          <p className="text-gray-400 text-[18px] max-w-[600px] mx-auto mb-10 relative z-10 leading-relaxed">
+          <h2 className="text-[32px] font-bold mb-4 relative z-10">Tương lai nằm trong tầm tay bạn</h2>
+          <p className="text-white/80 text-[18px] max-w-[600px] mx-auto mb-10 relative z-10 leading-relaxed">
             Mỗi giai đoạn đều có sự hỗ trợ từ AI của hệ thống để gợi ý các tài liệu sát thực tế nhất. Đừng ngần ngại bứt phá giới hạn!
           </p>
           <button 
             onClick={() => navigate('/')}
-            className="bg-white text-black px-10 py-4 rounded-2xl font-black hover:bg-[#fdb813] transition-all relative z-10"
+            className="bg-surface text-primary px-10 py-4 rounded-md font-bold hover:bg-gray-50 transition-all relative z-10 interactive-button"
           >
             QUAY LẠI TRANG HỌC TẬP
           </button>

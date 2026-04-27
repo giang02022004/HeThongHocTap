@@ -1,75 +1,43 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #0066FF;
-  --color-secondary: #7C3AED;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
+  --color-primary: #9333ea;
+  --color-secondary: #a855f7;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-surface: #FFFFFF;
+  --color-text: #09090b;
+  --color-neutral: #FFFFFF;
 
-  /* Neumorphism Admin Colors */
-  --color-admin-teal: #006666;
-  --color-admin-surface: #E7E5E4;
-  --color-admin-text: #1E2938;
+  --font-inter: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
 
-  --font-bangers: "Bangers", cursive;
-  --font-mono: "IBM Plex Mono", monospace;
-  --font-outfit: "Outfit", sans-serif;
-  
-  /* Neumorphism Admin Fonts */
-  --font-space: "Space Mono", monospace;
-  --font-jetbrains: "JetBrains Mono", monospace;
-
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
-  --radius-4xl: 2rem;
+  --radius-sm: 4px;
+  --radius-md: 8px;
 }
-
-/* @import url('https://fonts.googleapis.com/css2?family=Bangers&family=IBM+Plex+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap'); */
 
 @layer base {
   body {
-    @apply font-outfit bg-gray-50 text-gray-900 antialiased;
+    @apply font-inter bg-gray-50 text-text antialiased;
   }
 }
 
 @layer components {
-  /* Worker Friendly Styles */
+  .glass-panel {
+    @apply bg-white/70 backdrop-blur-md border border-white/20;
+  }
+  
+  .soft-shadow {
+    @apply shadow-[0_4px_24px_-8px_rgba(0,0,0,0.1)];
+  }
+
   .modern-card {
-    @apply bg-white rounded-4xl shadow-sm border border-gray-100 p-6;
+    @apply bg-surface rounded-md shadow-[0_4px_24px_-8px_rgba(0,0,0,0.1)] border border-gray-100 p-6;
   }
   
-  .modern-shadow {
-    @apply shadow-[0_8px_30px_rgb(0,0,0,0.04)];
-  }
-
   .interactive-button {
-    @apply transition-all duration-300 active:scale-95 hover:shadow-lg;
-  }
-
-  /* Neumorphism Admin Styles */
-  .admin-neumorph-flat {
-    background: #E7E5E4;
-    box-shadow: 8px 8px 16px #c5c3c2, -8px -8px 16px #ffffff;
-    border-radius: 20px;
-  }
-  
-  .admin-neumorph-inset {
-    background: #E7E5E4;
-    box-shadow: inset 8px 8px 16px #c5c3c2, inset -8px -8px 16px #ffffff;
-    border-radius: 20px;
-  }
-
-  .admin-neumorph-button {
-    background: #E7E5E4;
-    box-shadow: 6px 6px 12px #c5c3c2, -6px -6px 12px #ffffff;
-    border-radius: 12px;
-    transition: all 0.2s ease;
-  }
-  
-  .admin-neumorph-button:active {
-    box-shadow: inset 4px 4px 8px #c5c3c2, inset -4px -4px 8px #ffffff;
-    transform: scale(0.98);
+    @apply transition-all duration-200 active:scale-95 hover:shadow-md;
   }
 }
 
@@ -81,5 +49,5 @@
   @apply bg-transparent;
 }
 ::-webkit-scrollbar-thumb {
-  @apply bg-gray-300 rounded-full hover:bg-gray-400;
+  @apply bg-gray-300 rounded-full hover:bg-primary/50;
 }

@@ -10,6 +10,16 @@ import java.io.StringWriter;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<?> handleAccessDeniedException(org.springframework.security.access.AccessDeniedException ex) {
+        return ResponseEntity.status(403).body(Map.of(
+            "timestamp", System.currentTimeMillis(),
+            "status", 403,
+            "error", "Forbidden",
+            "message", "Bạn không có quyền truy cập vào tài nguyên này."
+        ));
+    }
+
     @ExceptionHandler(Throwable.class)
     public ResponseEntity<?> handleAllExceptions(Throwable ex) {
         ex.printStackTrace();

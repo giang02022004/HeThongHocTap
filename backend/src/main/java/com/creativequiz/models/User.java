@@ -63,6 +63,10 @@ public class User {
     @Column(name = "ngay_tao", insertable = false, updatable = false)
     private Timestamp createdAt;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "company_id")
+    private Company company;
+
     public User(String username, String email, String password) {
         this.username = username;
         this.email = email;

@@ -98,12 +98,16 @@ public class AiController {
 
     private ResponseEntity<?> generateAndSaveRoadmap(User user) {
         try {
+            // Lấy companyId để lọc khóa học phù hợp với user
+            Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+
             // Lấy danh sách ID các khóa học đã đăng ký để loại trừ
             Set<Long> enrolledIds = enrollmentRepository.findByUserId(user.getId()).stream()
                 .map(en -> en.getCourse().getId())
                 .collect(Collectors.toSet());
 
-            List<Course> physicalCourses = courseService.getAllActiveCourses().stream()
+            // Chỉ gợi ý khóa học user có quyền truy cập (public + private của công ty mình)
+            List<Course> physicalCourses = courseService.getAvailableCoursesForUser(companyId).stream()
                 .filter(c -> !enrolledIds.contains(c.getId()))
                 .collect(Collectors.toList());
 
@@ -137,12 +141,16 @@ public class AiController {
         if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
         Optional<User> user = userRepository.findById(currentUserId);
+        // Lấy companyId để lọc khóa học phù hợp với user
+        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+
         // Lấy danh sách ID các khóa học đã đăng ký để lọc bỏ
         Set<Long> enrolledIds = enrollmentRepository.findByUserId(currentUserId).stream()
             .map(en -> en.getCourse().getId())
             .collect(Collectors.toSet());
 
-        List<Course> physicalCourses = courseService.getAllActiveCourses().stream()
+        // Chỉ gợi ý khóa học user có quyền truy cập
+        List<Course> physicalCourses = courseService.getAvailableCoursesForUser(companyId).stream()
             .filter(c -> !enrolledIds.contains(c.getId()))
             .collect(Collectors.toList());
 

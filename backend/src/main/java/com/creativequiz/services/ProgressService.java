@@ -272,37 +272,34 @@ public class ProgressService {
         System.out.println("DEBUG: Luu ban nhap THANH CONG vao database (quiz_nhap)");
     }
 
-    public List<Map<String, Object>> getLeaderboard() {
-        List<QuizResult> allResults = ketQuaRepo.findAll();
-        Map<Long, Float> userScores = new HashMap<>();
-        Map<Long, String> userNames = new HashMap<>();
+    public List<Map<String, Object>> getLeaderboard(Long companyId) {
+        // Tổng hợp trực tiếp trong DB — không load toàn bộ QuizResult vào memory
+        org.springframework.data.domain.Pageable top10 =
+                org.springframework.data.domain.PageRequest.of(0, 10);
 
-        for (QuizResult res : allResults) {
-            if (res.getUser() == null || res.getScore() == null) continue;
-            Long uid = res.getUser().getId();
-            userScores.put(uid, userScores.getOrDefault(uid, 0f) + res.getScore());
-            userNames.put(uid, res.getUser().getUsername() != null ? res.getUser().getUsername() : "Ẩn danh");
-        }
+        List<Object[]> rows = (companyId != null)
+                ? ketQuaRepo.findLeaderboardByCompany(companyId, top10)
+                : ketQuaRepo.findLeaderboardB2C(top10);
 
         List<Map<String, Object>> leaderboard = new ArrayList<>();
-        userScores.entrySet().stream()
-                .sorted(Map.Entry.<Long, Float>comparingByValue().reversed())
-                .limit(10)
-                .forEach(e -> {
-                    Map<String, Object> map = new HashMap<>();
-                    map.put("userId", e.getKey());
-                    map.put("username", userNames.get(e.getKey()));
-                    map.put("score", e.getValue());
-                    
-                    String badge = "Học Viên Tiềm Năng";
-                    if (e.getValue() >= 300) badge = "Khách VIP (Vàng)";
-                    else if (e.getValue() >= 200) badge = "Học Viên Xuất Sắc (Bạc)";
-                    else if (e.getValue() >= 100) badge = "Chăm Chỉ (Đồng)";
-                    
-                    map.put("badge", badge);
-                    leaderboard.add(map);
-                });
+        for (Object[] row : rows) {
+            // row = [userId, username, totalScore]
+            Long uid      = row[0] != null ? ((Number) row[0]).longValue() : null;
+            String uname  = row[1] != null ? row[1].toString() : "Ẩn danh";
+            double total  = row[2] != null ? ((Number) row[2]).doubleValue() : 0;
 
+            String badge = "Học Viên Tiềm Năng";
+            if (total >= 300) badge = "Khách VIP (Vàng)";
+            else if (total >= 200) badge = "Học Viên Xuất Sắc (Bạc)";
+            else if (total >= 100) badge = "Chăm Chỉ (Đồng)";
+
+            Map<String, Object> map = new HashMap<>();
+            map.put("userId", uid);
+            map.put("username", uname);
+            map.put("score", total);
+            map.put("badge", badge);
+            leaderboard.add(map);
+        }
         return leaderboard;
     }
 

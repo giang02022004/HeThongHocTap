@@ -40,6 +40,27 @@ public class CourseService {
         return courseRepository.findAllActive();
     }
 
+    public org.springframework.data.domain.Page<Course> getPaginatedActiveCourses(Long categoryId, int page, int size) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        if (categoryId != null) {
+            // Cần thêm phương thức này vào Repository
+            return courseRepository.findAllByCategoryIdAndActive(categoryId, pageable);
+        }
+        return courseRepository.findAllActive(pageable);
+    }
+
+    /**
+     * Lấy danh sách khóa học phù hợp với user:
+     * - B2C (companyId = null): chỉ thấy khóa public
+     * - B2B (có companyId): thấy khóa public + khóa private của công ty mình
+     */
+    public List<Course> getAvailableCoursesForUser(Long companyId) {
+        if (companyId == null) {
+            return courseRepository.findAllActive(); // chỉ public
+        }
+        return courseRepository.findAvailableForCompany(companyId);
+    }
+
     @Transactional(readOnly = true)
     public Optional<Course> getCourseById(Long id) {
         Optional<Course> course = courseRepository.findById(id);
@@ -225,8 +246,19 @@ public class CourseService {
     @Transactional
     public boolean softDeleteCourse(Long id) {
         return courseRepository.findById(id).map(khoaHoc -> {
+            // Bước 1: Xóa toàn bộ enrollment của khóa học này
+            // (User đang học sẽ không còn bị mắc kẹt trong khóa đã xóa)
+            int enrollmentCount = enrollmentRepository.findByCourseId(id).size();
+            enrollmentRepository.deleteByCourseId(id);
+
+            // Bước 2: Đánh dấu soft-delete
             khoaHoc.setStatus("deleted");
             courseRepository.save(khoaHoc);
+
+            if (enrollmentCount > 0) {
+                System.out.println("[CourseService] Soft-deleted course " + id +
+                    ", removed " + enrollmentCount + " enrollment(s).");
+            }
             return true;
         }).orElse(false);
     }
@@ -244,6 +276,14 @@ public class CourseService {
             khoaHoc.setCategory(danhMuc);
         } else {
             khoaHoc.setCategory(null);
+        }
+
+        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+        if (companyId != null) {
+            Company comp = new Company();
+            comp.setId(companyId);
+            khoaHoc.setCompany(comp);
+            khoaHoc.setIsPrivate(true);
         }
 
         List<Lesson> lessonsMoi = new ArrayList<>();

@@ -61,4 +61,27 @@ public class UserService {
         user.setAvatar(avatarUrl);
         return userRepository.save(user);
     }
+
+    public java.util.List<User> findAllUsers() {
+        return userRepository.findAll();
+    }
+
+    public User updateAdminRole(Long userId, String newRole, Long companyId) throws Exception {
+        User user = userRepository.findById(userId).orElseThrow(() -> new Exception("Không tìm thấy người dùng!"));
+        user.setRole(newRole);
+        if (companyId != null) {
+            com.creativequiz.models.Company company = new com.creativequiz.models.Company();
+            company.setId(companyId);
+            user.setCompany(company);
+        } else {
+            user.setCompany(null);
+        }
+        return userRepository.save(user);
+    }
+
+    public User updateStatus(Long userId, String status) throws Exception {
+        User user = userRepository.findById(userId).orElseThrow(() -> new Exception("Không tìm thấy người dùng!"));
+        user.setStatus(status);
+        return userRepository.save(user);
+    }
 }

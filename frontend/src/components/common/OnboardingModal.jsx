@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal, Button, Radio, Typography, Card, Flex, Tag, Space, Divider } from 'antd';
 import { 
     RocketOutlined, ToolOutlined, SafetyOutlined, DollarOutlined, 
@@ -18,6 +18,21 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
     const [interests, setInterests] = useState([]);
     const [level, setLevel] = useState('Cơ bản');
     const [loading, setLoading] = useState(false);
+    const [config, setConfig] = useState(null);
+
+    useEffect(() => {
+        const fetchConfig = async () => {
+            try {
+                const res = await api.get('/company/onboarding-config');
+                if (res.data && Object.keys(res.data).length > 0) {
+                    setConfig(res.data);
+                }
+            } catch (err) {
+                console.error("No custom config or error", err);
+            }
+        };
+        fetchConfig();
+    }, []);
 
     const goals = [
         { id: 'income', label: 'Tăng thu nhập & Thăng tiến', icon: <DollarOutlined /> },
@@ -59,6 +74,21 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
         { id: 'startup', label: 'Khởi nghiệp & Bán hàng online' }
     ];
 
+    const getDynamicList = (customString, defaultList, type) => {
+        if (config && customString) {
+            return customString.split(',').map(s => s.trim()).filter(s => s).map(s => {
+                let icon = type === 'goal' ? <DollarOutlined /> : type === 'skill' ? <ToolOutlined /> : null;
+                return { id: s, label: s, icon };
+            });
+        }
+        return defaultList;
+    };
+
+    const currentGoals = getDynamicList(config?.customGoals, goals, 'goal');
+    const currentJobs = getDynamicList(config?.customJobs, jobs, 'job');
+    const currentSkills = getDynamicList(config?.customSkills, skillList, 'skill');
+    const currentInterests = getDynamicList(config?.customInterests, interestList, 'interest');
+
     const toggleSkill = (id) => {
         if (skills.includes(id)) {
             setSkills(skills.filter(item => item !== id));
@@ -78,19 +108,19 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
     const handleFinish = async () => {
         setLoading(true);
         try {
-            const interestLabels = interestList
+            const interestLabels = currentInterests
                 .filter(i => interests.includes(i.id))
                 .map(i => i.label)
                 .join(', ');
 
-            const skillLabels = skillList
+            const skillLabels = currentSkills
                 .filter(s => skills.includes(s.id))
                 .map(s => s.label)
                 .join(', ');
 
             await api.put('/user/me', {
-                job: jobs.find(j => j.id === job)?.label || job,
-                goals: goals.find(g => g.id === goal)?.label || goal,
+                job: currentJobs.find(j => j.id === job)?.label || job,
+                goals: currentGoals.find(g => g.id === goal)?.label || goal,
                 interests: interestLabels,
                 skills: skillLabels,
                 level: level
@@ -133,7 +163,7 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                         <Text type="secondary">Mục tiêu học tập lớn nhất của bạn là gì?</Text>
                         <div style={{ marginTop: 24 }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                                {goals.map(g => (
+                                {currentGoals.map(g => (
                                     <Card 
                                         key={g.id}
                                         hoverable 
@@ -176,7 +206,7 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                                 style={{ width: '100%' }}
                             >
                                 <Flex vertical gap="small">
-                                    {jobs.map(j => (
+                                    {currentJobs.map(j => (
                                         <Radio.Button 
                                             key={j.id} 
                                             value={j.id} 
@@ -214,7 +244,7 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                         <Text type="secondary">Bạn đã thuần thục những kỹ năng nào? (Chọn nhiều mục)</Text>
                         <div style={{ marginTop: 24 }}>
                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                                {skillList.map(s => (
+                                {currentSkills.map(s => (
                                     <div 
                                         key={s.id}
                                         onClick={() => toggleSkill(s.id)}
@@ -256,7 +286,7 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                         <Text type="secondary">Chúng tôi sẽ dùng thông tin này để gợi ý lộ trình phù hợp</Text>
                         <div style={{ marginTop: 24 }}>
                              <Flex wrap="wrap" gap="small" justify="center" style={{ gap: '12px' }}>
-                                {interestList.map(i => (
+                                {currentInterests.map(i => (
                                     <Tag.CheckableTag 
                                         key={i.id}
                                         checked={interests.includes(i.id)}

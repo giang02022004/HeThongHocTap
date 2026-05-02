@@ -13,11 +13,20 @@ public class JwtResponse {
   private List<String> roles;
   private String job;
   private String goals;
+  private String interests;
+  private String skills;
+  private String level;
   private String learningStyle;
   private String behaviorSummary;
+  private Long companyId;
+  private String companyName;
+  private String companyLogo;
+  private String companyTheme;
 
   public JwtResponse(String accessToken, Long id, String username, String email, List<String> roles,
-                    String job, String goals, String learningStyle, String behaviorSummary) {
+                    String job, String goals, String interests, String skills, String level,
+                    String learningStyle, String behaviorSummary, Long companyId,
+                    String companyName, String companyLogo, String companyTheme) {
     this.token = accessToken;
     this.id = id;
     this.username = username;
@@ -25,7 +34,14 @@ public class JwtResponse {
     this.roles = roles;
     this.job = job;
     this.goals = goals;
+    this.interests = interests;
+    this.skills = skills;
+    this.level = level;
     this.learningStyle = learningStyle;
     this.behaviorSummary = behaviorSummary;
+    this.companyId = companyId;
+    this.companyName = companyName;
+    this.companyLogo = companyLogo;
+    this.companyTheme = companyTheme;
   }
 }

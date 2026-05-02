@@ -31,6 +31,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Autowired
     private UserDetailsServiceImpl userDetailsService;
 
+    @Autowired
+    private com.creativequiz.repository.UserRepository userRepository;
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
         config.enableSimpleBroker("/topic", "/queue", "/user");
@@ -41,7 +43,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOrigins("http://localhost:5173")
+                .setAllowedOriginPatterns("*")
                 .withSockJS();
     }
 
@@ -59,10 +61,18 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         if (jwtUtils.validateJwtToken(jwt)) {
                             String userId = jwtUtils.getUserIdFromJwtToken(jwt);
                             UserDetails userDetails = userDetailsService.loadUserById(Long.parseLong(userId));
-                            
-                            UsernamePasswordAuthenticationToken authentication = 
+
+                            // Kiểm tra user bị ban trước khi cho phép kết nối WebSocket
+                            userRepository.findById(Long.parseLong(userId)).ifPresent(u -> {
+                                if ("banned".equalsIgnoreCase(u.getStatus())) {
+                                    throw new org.springframework.security.access.AccessDeniedException(
+                                        "Tài khoản bị khóa, không thể kết nối realtime!");
+                                }
+                            });
+
+                            UsernamePasswordAuthenticationToken authentication =
                                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                            
+
                             SecurityContextHolder.getContext().setAuthentication(authentication);
                             accessor.setUser(authentication);
                         }

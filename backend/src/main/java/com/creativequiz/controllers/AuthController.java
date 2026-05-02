@@ -35,6 +35,9 @@ public class AuthController {
   PasswordEncoder encoder;
 
   @Autowired
+  com.creativequiz.repository.CompanyRepository companyRepository;
+
+  @Autowired
   JwtUtils jwtUtils;
 
   @PostMapping("/signin")
@@ -44,25 +47,50 @@ public class AuthController {
         new UsernamePasswordAuthenticationToken(yeuCauDangNhap.getUsername(), yeuCauDangNhap.getPassword()));
 
     SecurityContextHolder.getContext().setAuthentication(xacThuc);
-    
-    UserDetailsImpl thongTinNguoiDung = (UserDetailsImpl) xacThuc.getPrincipal();    
+
+    UserDetailsImpl thongTinNguoiDung = (UserDetailsImpl) xacThuc.getPrincipal();
+
+    // ── Kiểm tra tài khoản bị khóa ────────────────────────────────────────────
+    // Phải load lại từ DB vì UserDetailsImpl chỉ cache status tại thời điểm tạo token.
+    // Admin có thể khóa user BẤT KỲ LÚC NÀO mà không cần user đăng xuất trước.
+    com.creativequiz.models.User userEntity =
+        userRepository.findById(thongTinNguoiDung.getId())
+            .orElseThrow(() -> new RuntimeException("Người dùng không tồn tại"));
+
+    if ("banned".equalsIgnoreCase(userEntity.getStatus())) {
+      SecurityContextHolder.clearContext();
+      return ResponseEntity.status(403)
+          .body(new com.creativequiz.payload.response.MessageResponse(
+              "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ."));
+    }
+    // ──────────────────────────────────────────────────────────────────────────
+
     ResponseCookie maJwtCookie = jwtUtils.generateJwtCookie(thongTinNguoiDung);
 
     List<String> danhSachQuyen = thongTinNguoiDung.getAuthorities().stream()
         .map(quyen -> quyen.getAuthority())
         .collect(Collectors.toList());
 
+    com.creativequiz.models.Company company = userEntity.getCompany();
+
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, maJwtCookie.toString())
-        .body(new JwtResponse(maJwtCookie.getValue(), 
-                         thongTinNguoiDung.getId(), 
-                         thongTinNguoiDung.getUsername(), 
-                         thongTinNguoiDung.getEmail(), 
+        .body(new JwtResponse(maJwtCookie.getValue(),
+                         thongTinNguoiDung.getId(),
+                         thongTinNguoiDung.getUsername(),
+                         thongTinNguoiDung.getEmail(),
                          danhSachQuyen,
                          thongTinNguoiDung.getJob(),
                          thongTinNguoiDung.getGoals(),
+                         thongTinNguoiDung.getInterests(),
+                         thongTinNguoiDung.getSkills(),
+                         thongTinNguoiDung.getLevel(),
                          thongTinNguoiDung.getLearningStyle(),
-                         thongTinNguoiDung.getBehaviorSummary()));
+                         thongTinNguoiDung.getBehaviorSummary(),
+                         company != null ? company.getId() : null,
+                         company != null ? company.getName() : null,
+                         company != null ? company.getLogoUrl() : null,
+                         company != null ? company.getThemeColor() : null));
   }
 
   @PostMapping("/signout")
@@ -96,18 +124,31 @@ public class AuthController {
 
     String vaiTro = yeuCauDangKy.getRole();
 
-    if (vaiTro == null) {
-      nguoiDungMoi.setRole("ROLE_USER");
-    } else {
-      if (vaiTro.equals("admin")) {
+    if ("admin".equalsIgnoreCase(vaiTro)) {
         nguoiDungMoi.setRole("ROLE_ADMIN");
-      } else {
+    } else if ("company_admin".equalsIgnoreCase(vaiTro) || "ROLE_COMPANY_ADMIN".equalsIgnoreCase(vaiTro)) {
+        nguoiDungMoi.setRole("ROLE_COMPANY_ADMIN");
+    } else {
         nguoiDungMoi.setRole("ROLE_USER");
-      }
+    }
+
+    // Gắn công ty theo mã subdomain (bắt buộc nếu là COMPANY_ADMIN)
+    if (yeuCauDangKy.getCompanyCode() != null && !yeuCauDangKy.getCompanyCode().isEmpty()) {
+        java.util.Optional<com.creativequiz.models.Company> compOpt =
+                companyRepository.findBySubdomain(yeuCauDangKy.getCompanyCode());
+        if (compOpt.isPresent()) {
+            nguoiDungMoi.setCompany(compOpt.get());
+        } else {
+            return ResponseEntity.badRequest()
+                    .body(new MessageResponse("Lỗi: Mã doanh nghiệp không hợp lệ!"));
+        }
+    } else if ("ROLE_COMPANY_ADMIN".equals(nguoiDungMoi.getRole())) {
+        // Company Admin bắt buộc phải có mã công ty
+        return ResponseEntity.badRequest()
+                .body(new MessageResponse("Lỗi: Quản trị viên công ty cần nhập mã doanh nghiệp!"));
     }
 
     userRepository.save(nguoiDungMoi);
-
     return ResponseEntity.ok(new MessageResponse("Đăng ký tài khoản thành công!"));
   }
 }

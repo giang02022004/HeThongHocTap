@@ -37,7 +37,8 @@ const Register = () => {
       await api.post('/auth/signup', {
         username: formData.username,
         email: formData.email,
-        password: formData.password
+        password: formData.password,
+        companyCode: formData.companyCode
       });
       setSuccess(true);
       setTimeout(() => {
@@ -115,6 +116,13 @@ const Register = () => {
                 onChange={handleChange}
                 placeholder="Nhập lại mật khẩu"
                 required
+              />
+              <Input
+                label="Mã Doanh Nghiệp (Optional)"
+                name="companyCode"
+                value={formData.companyCode || ''}
+                onChange={handleChange}
+                placeholder="Nếu bạn thuộc công ty, hãy nhập mã tại đây"
               />
               
               <Button type="submit" className="w-full mt-6 py-5 rounded-[2rem] text-xl bg-indigo-600 hover:bg-indigo-700" disabled={loading || success}>

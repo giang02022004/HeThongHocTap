@@ -12,4 +12,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Boolean existsByUsername(String username);
     Boolean existsByEmail(String email);
     long countByRoleNot(String role);
+    java.util.List<User> findByCreatedAtAfter(java.sql.Timestamp timestamp);
+    java.util.List<User> findByCompanyId(Long companyId);
+    long countByCompanyId(Long companyId);
+    java.util.List<User> findByCreatedAtAfterAndCompanyId(java.sql.Timestamp timestamp, Long companyId);
 }

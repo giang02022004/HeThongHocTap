@@ -110,6 +110,78 @@ public class UserController {
         }
     }
 
+    @GetMapping("/admin/list")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public ResponseEntity<?> getAllUsers() {
+        String role = com.creativequiz.security.SecurityUtils.getCurrentRole();
+        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+
+        java.util.List<User> users;
+        if ("ROLE_COMPANY_ADMIN".equals(role) && companyId != null) {
+            // Company Admin chỉ thấy user thuộc công ty mình
+            users = userService.findAllUsers().stream()
+                    .filter(u -> u.getCompany() != null && companyId.equals(u.getCompany().getId()))
+                    .collect(java.util.stream.Collectors.toList());
+        } else {
+            // Super Admin thấy tất cả
+            users = userService.findAllUsers();
+        }
+
+        java.util.List<Map<String, Object>> response = new java.util.ArrayList<>();
+        for (User u : users) {
+             Map<String, Object> map = new HashMap<>();
+             map.put("id", u.getId());
+             map.put("username", u.getUsername());
+             map.put("email", u.getEmail());
+             map.put("role", u.getRole());
+             map.put("status", u.getStatus());
+             if (u.getCompany() != null) {
+                 Map<String, Object> c = new HashMap<>();
+                 c.put("id", u.getCompany().getId());
+                 c.put("name", u.getCompany().getName());
+                 map.put("company", c);
+             }
+             response.add(map);
+        }
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/admin/{id}/role")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> updateAdminRole(@PathVariable Long id, @RequestBody Map<String, Object> payload) {
+        try {
+            String newRole = (String) payload.get("role");
+            Long companyId = payload.get("companyId") != null ? Long.valueOf(payload.get("companyId").toString()) : null;
+            User user = userService.updateAdminRole(id, newRole, companyId);
+            return ResponseEntity.ok(Map.of("message", "Cập nhật quyền thành công!"));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/admin/{id}/status")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public ResponseEntity<?> updateUserStatus(@PathVariable Long id, @RequestBody Map<String, String> payload) {
+        try {
+            // Company Admin chỉ được khóa user thuộc công ty mình
+            String role = com.creativequiz.security.SecurityUtils.getCurrentRole();
+            Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+            if ("ROLE_COMPANY_ADMIN".equals(role) && companyId != null) {
+                User target = userService.findById(id).orElse(null);
+                if (target == null || target.getCompany() == null
+                        || !companyId.equals(target.getCompany().getId())) {
+                    return ResponseEntity.status(403)
+                            .body(Map.of("message", "Không có quyền khóa user này!"));
+                }
+            }
+            String status = payload.get("status");
+            userService.updateStatus(id, status);
+            return ResponseEntity.ok(Map.of("message", "Cập nhật trạng thái thành công!"));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     public static class PasswordChangeRequest {
         private String oldPassword;
         private String newPassword;

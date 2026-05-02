@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 from langchain_ollama import OllamaLLM
 import json
+import re
 import uvicorn
 import mysql.connector
 from datetime import datetime
@@ -23,6 +24,45 @@ app.add_middleware(
 
 # Khởi tạo Llama 3.1 qua Ollama
 llm = OllamaLLM(model="llama3.1", base_url="http://localhost:11434")
+
+# Helper to extract JSON from LLM response
+def extract_json(response: str):
+    if not response: return None
+    try:
+        # Tách lấy khối JSON bằng regex
+        match = re.search(r'(\{.*\}|\[.*\])', response, re.DOTALL)
+        if not match:
+            print(f"DEBUG: No JSON braces found in response. Length: {len(response)}")
+            return None
+        
+        json_str = match.group(0)
+        
+        # Tiền xử lý làm sạch
+        json_str = re.sub(r',\s*\]', ']', json_str) # Xóa dấu phẩy thừa trong mảng
+        json_str = re.sub(r',\s*\}', '}', json_str) # Xóa dấu phẩy thừa trong object
+        
+        try:
+            return json.loads(json_str)
+        except json.JSONDecodeError as je:
+            # Nếu vẫn lỗi, thử tìm ngoặc đóng cuối cùng hợp lệ (phòng trường hợp bị text thừa đuôi)
+            print(f"DEBUG: Initial JSON parse failed: {je}. Attempting aggressive recovery...")
+            
+            # Cắt ngắn dần chuỗi từ cuối lên cho đến khi parse được (xử lý case bị truncate nửa chừng)
+            temp_str = json_str
+            while len(temp_str) > 10:
+                last_brace = temp_str.rfind('}')
+                if last_brace == -1: break
+                temp_str = temp_str[:last_brace+1]
+                try:
+                    return json.loads(temp_str)
+                except:
+                    temp_str = temp_str[:-1] # Bỏ dấu ngoặc vừa tìm để tìm cái trước đó
+            
+            print(f"DEBUG: Failed to parse JSON even after recovery. Raw: {response[:200]}...")
+            return None
+    except Exception as e:
+        print(f"DEBUG: Fatal error in extract_json: {e}")
+        return None
 
 # MySQL Connection Helper
 def get_db_connection():
@@ -344,21 +384,23 @@ async def recommend_courses(request: RecommendationRequest):
     """
     try:
         response = llm.invoke(prompt)
-        start_idx = response.find('{')
-        end_idx = response.rfind('}') + 1
-        ai_reason = json.loads(response[start_idx:end_idx])
+        ai_data = extract_json(response)
         
         return {
             "recommended_ids": recommended_ids,
-            "reason": ai_reason.get("reason", "Lộ trình này giúp bạn nâng cao tay nghề và an toàn hơn trong công việc.")
+            "reason": ai_data.get("reason", "Lộ trình này giúp bạn nâng cao tay nghề và an toàn hơn trong công việc.") if ai_data else "Lộ trình học tập cá nhân hóa dựa trên nghề nghiệp của bạn."
         }
     except Exception as e:
+        print(f"Error in recommend_courses: {e}")
         return {"recommended_ids": recommended_ids, "reason": "Lộ trình học tập cá nhân hóa dựa trên nghề nghiệp của bạn."}
 
 @app.post("/ai/roadmap")
 async def generate_roadmap(request: RoadmapRequest):
     context = request.user_context
-    courses_info = json.dumps(request.available_courses, ensure_ascii=False)
+    
+    # Chỉ gửi tối đa 12 khóa học tiêu biểu để tránh làm AI quá tải/phản hồi quá dài gây lỗi truncate
+    limited_courses = request.available_courses[:12]
+    courses_info = json.dumps(limited_courses, ensure_ascii=False)
 
     prompt = f"""
     Hãy xây dựng lộ trình rèn luyện 4 tuần tập trung vào Kỹ năng sống và Kỹ năng số cho học viên:
@@ -366,15 +408,17 @@ async def generate_roadmap(request: RoadmapRequest):
     - Công việc: {context.job}
     - Mục tiêu: {context.goals}
     - Trình độ: {context.level}
-    - Kết quả học tập thực tế (CHUẨN ĐOÁN): {context.performance_summary}
+    
+    TÓM TẮT KẾT QUẢ HỌC TẬP (CƠ SỞ ĐỂ CHUẨN ĐOÁN):
+    {context.performance_summary}
 
-    DANH SÁCH KHÓA HỌC HIỆN CÓ:
+    DANH SÁCH KHÓA HỌC HIỆN CÓ (CHỈ ĐƯỢC CHỌN TỪ ĐÂY):
     {courses_info}
 
     YÊU CẦU LỘ TRÌNH:
-    1. Mỗi tuần phải có: Tiêu đề tuần (topic), các nhiệm vụ thực tế (tasks).
-    2. QUAN TRỌNG: Với mỗi tuần, hãy chọn ra các 'course_id' PHÙ HỢP NHẤT từ danh sách trên để học viên thực hành. Nếu tuần đó không có khóa học nào khớp hoàn hảo, hãy để danh sách rỗng [].
-    3. Giọng văn khích lệ, động viên anh chị em công nhân.
+    1. Chia làm 4 tuần rèn luyện. Mỗi tuần có 1 tiêu đề (topic) và các nhiệm vụ (tasks) cụ thể.
+    2. CHỈ ĐƯỢC GỢI Ý KHÓA HỌC TỪ DANH SÁCH "KHÓA HỌC HIỆN CÓ" Ở TRÊN. 
+    3. TUYỆT ĐỐI KHÔNG TỰ CHẾ ID KHÓA HỌC. Nếu không có khóa học nào phù hợp, hãy để "course_ids": [].
     4. Trả về định dạng JSON DUY NHẤT theo cấu trúc sau:
     {{
       "roadmap": [
@@ -382,24 +426,30 @@ async def generate_roadmap(request: RoadmapRequest):
           "week": 1,
           "topic": "Tiêu đề tuần",
           "tasks": ["Nhiệm vụ 1", "Nhiệm vụ 2"],
-          "course_ids": [1, 5]
+          "course_ids": [id1, id2] (Lấy từ ID thực tế của danh sách trên)
         }}
       ]
     }}
     
-    Lưu ý: Không viết các câu dẫn luận, chỉ trả về JSON.
+    Lưu ý: Không viết câu dẫn, chỉ trả về JSON.
     """
+    
     try:
         response = llm.invoke(prompt)
         print(f"DEBUG: AI Roadmap Response: {response}")
-        # Robust JSON extraction
-        start_idx = response.find('{')
-        end_idx = response.rfind('}') + 1
-        if start_idx == -1 or end_idx == 0:
-            raise ValueError("AI response does not contain JSON")
+        
+        roadmap_data = extract_json(response)
+        if not roadmap_data or "roadmap" not in roadmap_data:
+            raise ValueError("AI response does not contain valid JSON roadmap")
             
-        json_str = response[start_idx:end_idx]
-        return json.loads(json_str)
+        # Hậu xử lý: Lọc bỏ các ID khóa học không tồn tại (Phòng tránh AI tự chế ID)
+        valid_ids = {c['id'] for c in limited_courses}
+        for week in roadmap_data["roadmap"]:
+            if "course_ids" in week:
+                # Chỉ giữ lại các ID thực sự nằm trong danh sách truyền vào
+                week["course_ids"] = [cid for cid in week["course_ids"] if cid in valid_ids]
+            
+        return roadmap_data
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -442,14 +492,11 @@ async def generate_quiz(payload: dict = Body(...)):
     """
     try:
         response = llm.invoke(prompt)
-        # Clean response if LLM adds markdown or text
-        start_idx = response.find('[')
-        end_idx = response.rfind(']') + 1
-        if start_idx == -1 or end_idx == 0:
+        questions = extract_json(response)
+        
+        if not questions:
              raise ValueError("AI response does not contain valid JSON array")
         
-        json_str = response[start_idx:end_idx]
-        questions = json.loads(json_str)
         return questions
     except Exception as e:
         print(f"Error generating quiz: {e}")

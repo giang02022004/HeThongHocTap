@@ -45,6 +45,15 @@ public class CategoryService {
             Category cha = categoryRepository.findById(danhMuc.getParentCategory().getId()).orElse(null);
             danhMuc.setParentCategory(cha);
         }
+        
+        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+        if (companyId != null) {
+            com.creativequiz.models.Company comp = new com.creativequiz.models.Company();
+            comp.setId(companyId);
+            danhMuc.setCompany(comp);
+            danhMuc.setIsPrivate(true);
+        }
+        
         return categoryRepository.save(danhMuc);
     }
 

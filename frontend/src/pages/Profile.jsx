@@ -20,7 +20,10 @@ import {
   Target,
   Zap,
   Check,
-  Camera
+  Camera,
+  Clock,
+  BookOpen,
+  ExternalLink
 } from 'lucide-react';
 
 import api from '../api/axios';
@@ -72,6 +75,7 @@ const Profile = () => {
     });
 
     const [historyData, setHistoryData] = useState([]);
+    const [quizHistory, setQuizHistory] = useState([]);
     const [historyLoading, setHistoryLoading] = useState(false);
 
     useEffect(() => {
@@ -99,8 +103,12 @@ const Profile = () => {
     const fetchHistory = async () => {
         setHistoryLoading(true);
         try {
-            const res = await api.get('/progress/my-enrollments');
-            setHistoryData(res.data);
+            const [enrollRes, quizRes] = await Promise.all([
+                api.get('/progress/my-enrollments'),
+                api.get('/progress/quiz-history')
+            ]);
+            setHistoryData(enrollRes.data);
+            setQuizHistory(quizRes.data);
         } catch (err) {
             console.error('Failed to fetch history', err);
         } finally {
@@ -370,27 +378,74 @@ const Profile = () => {
                                 )}
 
                                 {activeModal === 'history' && (
-                                    <div className="space-y-4">
-                                        {historyLoading ? (
-                                            <div className="py-10 text-center text-gray-500">Đang tải lịch sử...</div>
-                                        ) : historyData.length === 0 ? (
-                                            <div className="py-10 text-center text-gray-500 italic">Bạn chưa thực hiện bài kiểm tra nào.</div>
-                                        ) : (
-                                            historyData.map((item) => (
-                                                <div key={item.courseId} className="p-4 bg-gray-50 border border-gray-200 rounded-xl flex items-center justify-between group">
-                                                    <div>
-                                                        <h4 className="font-bold text-gray-800 group-hover:text-blue-600 transition-colors uppercase text-sm mb-1">{item.courseTitle}</h4>
-                                                        <p className="text-xs text-gray-500">Đã đăng ký: {new Date(item.enrolledAt).toLocaleDateString('vi-VN')}</p>
-                                                    </div>
-                                                    <div className="text-right">
-                                                        <div className={`text-sm font-bold ${item.maxScore >= 80 ? 'text-green-600' : 'text-orange-500'}`}>
+                                    <div className="space-y-6">
+                                        {/* Lịch sử đăng ký khóa học */}
+                                        <div>
+                                          <h4 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3">Khóa học đã đăng ký</h4>
+                                          {historyLoading ? (
+                                              <div className="py-6 text-center text-gray-500">Đang tải...</div>
+                                          ) : historyData.length === 0 ? (
+                                              <div className="py-6 text-center text-gray-500 italic text-sm">Chưa có khóa học nào.</div>
+                                          ) : (
+                                              historyData.map((item) => (
+                                                  <div key={item.courseId} className="p-4 bg-gray-50 rounded-xl flex items-center justify-between mb-2 group">
+                                                      <div className="flex-1 min-w-0">
+                                                          <h5 className="font-bold text-gray-800 text-sm truncate">{item.courseTitle}</h5>
+                                                          <p className="text-xs text-gray-400 mt-0.5">{item.progressPercent}% hoàn thành</p>
+                                                      </div>
+                                                      <div className="flex items-center gap-3 ml-3 shrink-0">
+                                                          <span className={`text-sm font-black ${(item.maxScore || 0) >= 80 ? 'text-green-600' : 'text-orange-500'}`}>
                                                             {item.maxScore || 0}/100
-                                                        </div>
-                                                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{item.progressPercent}% hoàn thành</div>
+                                                          </span>
+                                                          {(item.maxScore || 0) >= 80 && (
+                                                            <a
+                                                              href={`/certificate/${item.courseId}`}
+                                                              target="_blank"
+                                                              rel="noreferrer"
+                                                              className="flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg hover:bg-blue-100 transition-colors"
+                                                            >
+                                                              <Award size={11} /> Chứng chỉ
+                                                            </a>
+                                                          )}
+                                                      </div>
+                                                  </div>
+                                              ))
+                                          )}
+                                        </div>
+
+                                        {/* Lịch sử bài thi chi tiết */}
+                                        <div>
+                                          <h4 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3">Lịch sử bài thi ({quizHistory.length})</h4>
+                                          {quizHistory.length === 0 ? (
+                                              <div className="py-4 text-center text-gray-400 italic text-sm">Chưa làm bài thi nào.</div>
+                                          ) : (
+                                              <div className="space-y-2">
+                                                {quizHistory.map((r) => (
+                                                  <div key={r.id} className="p-3 bg-white border border-gray-100 rounded-xl flex items-center gap-3 hover:border-blue-100 transition-colors">
+                                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${
+                                                      (r.score || 0) >= 80 ? 'bg-green-50 text-green-700' :
+                                                      (r.score || 0) >= 50 ? 'bg-orange-50 text-orange-600' :
+                                                      'bg-red-50 text-red-500'
+                                                    }`}>
+                                                      {Math.round(r.score || 0)}
                                                     </div>
-                                                </div>
-                                            ))
-                                        )}
+                                                    <div className="flex-1 min-w-0">
+                                                      <p className="font-bold text-gray-800 text-sm truncate">{r.quizTitle}</p>
+                                                      {r.courseTitle && <p className="text-[11px] text-gray-400 truncate">{r.courseTitle}</p>}
+                                                    </div>
+                                                    <div className="text-right shrink-0">
+                                                      <p className="text-[11px] text-gray-400">
+                                                        {r.timeTaken ? `${Math.floor(r.timeTaken / 60)}p${r.timeTaken % 60}s` : ''}
+                                                      </p>
+                                                      <p className="text-[10px] text-gray-300">
+                                                        {r.submittedAt ? new Date(r.submittedAt).toLocaleDateString('vi-VN') : ''}
+                                                      </p>
+                                                    </div>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                          )}
+                                        </div>
                                     </div>
                                 )}
 

@@ -19,9 +19,25 @@ public class CourseController {
     @Autowired
     private CourseService courseService;
 
+    @Autowired
+    private com.creativequiz.repository.CourseRepository courseRepository;
+
     @GetMapping
-    public List<Course> layTatCaKhoaHoc() {
-        return courseService.getAllActiveCourses();
+    public ResponseEntity<?> layTatCaKhoaHoc(
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "6") int size) {
+        return ResponseEntity.ok(courseService.getPaginatedActiveCourses(categoryId, page, size));
+    }
+
+    @GetMapping("/admin")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public List<Course> layTatCaKhoaHocAdmin(@AuthenticationPrincipal UserDetailsImpl userDetails) {
+        if (userDetails.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            return courseRepository.findAllActiveAdmin();
+        } else {
+            return courseRepository.findByCompanyIdAndIsPrivateTrue(userDetails.getCompanyId());
+        }
     }
 
     @GetMapping("/recommendations")
@@ -47,7 +63,17 @@ public class CourseController {
     @GetMapping("/{id}")
     public ResponseEntity<Course> layKhoaHocTheoId(@PathVariable Long id) {
         return courseService.getCourseById(id)
-                .map(ResponseEntity::ok)
+                .map(course -> {
+                    // Nếu khóa học là private, kiểm tra user có thuộc công ty đó không
+                    if (Boolean.TRUE.equals(course.getIsPrivate()) && course.getCompany() != null) {
+                        Long courseCompanyId = course.getCompany().getId();
+                        Long userCompanyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+                        if (userCompanyId == null || !userCompanyId.equals(courseCompanyId)) {
+                            return ResponseEntity.status(403).<Course>build();
+                        }
+                    }
+                    return ResponseEntity.ok(course);
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -73,5 +99,34 @@ public class CourseController {
             return ResponseEntity.ok().body("Đã lưu trữ khóa học thành công (Soft Delete)!");
         }
         return ResponseEntity.notFound().build();
+    }
+
+    /**
+     * GET /api/courses/search?q=keyword
+     * Full-text search: tìm theo tên khóa, mô tả, tên bài học, nội dung bài học.
+     * Cô lập theo công ty: B2B user chỉ thấy khóa thuộc phạm vi công ty mình.
+     */
+    @GetMapping("/search")
+    public ResponseEntity<?> searchCourses(@RequestParam(name = "q", defaultValue = "") String q) {
+        if (q.trim().isEmpty()) {
+            return ResponseEntity.ok(List.of());
+        }
+        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+        List<Course> results = courseRepository.searchFullText(q.trim(), companyId);
+
+        // Map sang dạng gọn nhẹ cho frontend
+        List<Map<String, Object>> response = results.stream().map(c -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", c.getId());
+            m.put("title", c.getTitle());
+            m.put("description", c.getDescription());
+            m.put("level", c.getLevel());
+            m.put("imageUrl", c.getImageUrl());
+            m.put("category", c.getCategory() != null ? c.getCategory().getName() : null);
+            m.put("isPrivate", c.getIsPrivate());
+            return m;
+        }).collect(java.util.stream.Collectors.toList());
+
+        return ResponseEntity.ok(response);
     }
 }

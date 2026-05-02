@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL: `http://${window.location.hostname}:8080/api`,
   withCredentials: true,
 });
 
@@ -49,7 +49,10 @@ api.interceptors.response.use(
       
       // Nếu có Token mà vẫn 401 ở đường dẫn KHÔNG phải login -> Lỗi backend hoặc Token hết hạn
       if (hasToken === "YES" && !config.url.includes('/auth/signin')) {
-         console.warn('[Axios] Token detected but server rejected it. This could be an expired session or backend sync issue.');
+         console.warn('[Axios] Token detected but server rejected it. Auto-logging out due to expired session.');
+         localStorage.removeItem('user');
+         localStorage.removeItem('token');
+         window.location.href = '/login?expired=true';
       }
     }
     return Promise.reject(error);

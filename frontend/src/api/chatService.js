@@ -28,7 +28,7 @@ class ChatService {
             this.client = null;
         }
 
-        const socket = new SockJS('http://localhost:8080/ws');
+        const socket = new SockJS(`http://${window.location.hostname}:8080/ws`);
         this.client = new Client({
             webSocketFactory: () => socket,
             connectHeaders: {
@@ -59,19 +59,26 @@ class ChatService {
         this.client.activate();
     }
 
-    subscribeToAdminMessages(onMessageReceived) {
+    subscribeToAdminMessages(onMessageReceived, companyId) {
         if (this.client && this.client.connected) {
-            // Check if already subscribed to avoid duplicates
+            // Company Admin → subscribe only to their company channel
+            // Super Admin (companyId null) → subscribe to public admin channel
+            const topic = companyId
+                ? `/topic/company.${companyId}.messages`
+                : '/topic/admin.messages';
+
+            // Check if already subscribed to this topic to avoid duplicates
             const alreadySubscribed = this._subscriptions.some(
-                (s) => s.id && s.destination === '/topic/admin.messages'
+                (s) => s.destination === topic
             );
             if (alreadySubscribed) {
-                console.log('[ChatService] Already subscribed to admin messages');
+                console.log(`[ChatService] Already subscribed to ${topic}`);
                 return;
             }
-            const sub = this.client.subscribe('/topic/admin.messages', (message) => {
+            const sub = this.client.subscribe(topic, (message) => {
                 onMessageReceived(JSON.parse(message.body));
             });
+            sub.destination = topic; // store for de-dup check
             this._subscriptions.push(sub);
         }
     }

@@ -109,8 +109,8 @@ const UserChatWidget = ({ user }) => {
         try {
             const res = await api.get('/chat/history/admin');
             setMessages(res.data || []);
-        } catch (error) {
-            console.error("Failed to fetch history:", error.response?.data || error);
+        } catch (err) {
+            console.error('Failed to fetch history', err);
         }
     }, []);
 
@@ -347,18 +347,13 @@ const AdminChatWidget = ({ user }) => {
             });
             setUnreadMap((prev) => ({ ...prev, [senderId]: (prev[senderId] || 0) + 1 }));
             setSelectedUser((cur) => {
-                if (cur?.id === senderId) {
-                    setMessages((prev) => {
-                        if (prev.some(m => m.id === msg.id)) return prev;
-                        return [...prev, msg];
-                    });
-                }
+                if (cur?.id === senderId) setMessages((prev) => [...prev, msg]);
                 return cur;
             });
         };
 
         chatService.connect(token, handleNewMsg, () => {
-            chatService.subscribeToAdminMessages(handleNewMsg);
+            chatService.subscribeToAdminMessages(handleNewMsg, user.companyId || null);
             fetchConversations();
         });
 
@@ -380,9 +375,7 @@ const AdminChatWidget = ({ user }) => {
             setMessages(res.data || []);
             // Mark their messages as read
             await api.put(`/chat/read/${u.id}`);
-        } catch (error) {
-            console.error("handleSelectUser error:", error.response?.data || error);
-        }
+        } catch (err) { console.error('handleSelectUser error', err); }
         finally { setIsLoadingHistory(false); }
     };
 

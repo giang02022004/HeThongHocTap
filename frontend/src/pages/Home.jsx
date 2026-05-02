@@ -10,18 +10,23 @@ import OnboardingModal from '../components/common/OnboardingModal';
 import ChatWidget from '../components/Chat/ChatWidget';
 
 const Home = () => {
-  const [quizzes, setQuizzes] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [allCourses, setAllCourses] = useState([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [pageSize, setPageSize] = useState(6);
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [quizzes, setQuizzes] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [showCert, setShowCert] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeHomeTab, setActiveHomeTab] = useState('learning'); // 'learning', 'failed', 'catalog', 'roadmap', 'life-skills', 'digital-skills'
   const [searchQuery, setSearchQuery] = useState('');
   const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [recommendations, setRecommendations] = useState([]);
   const [registeringCourseId, setRegisteringCourseId] = useState(null);
-  const [loadingCourses, setLoadingCourses] = useState(false);
   const [loadingRecs, setLoadingRecs] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
@@ -32,8 +37,31 @@ const Home = () => {
   const [isRefreshingRoadmap, setIsRefreshingRoadmap] = useState(false);
   const [roadmapError, setRoadmapError] = useState(null);
   
-  const [categories, setCategories] = useState([]);
   const [selectedSubCatId, setSelectedSubCatId] = useState('all');
+
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
+
+  useEffect(() => {
+    const handler = (e) => {
+      console.log('PWA: beforeinstallprompt event fired');
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstall = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setDeferredPrompt(null);
+    }
+  };
 
   const fetchRoadmap = async () => {
     setLoadingRoadmap(true);
@@ -79,29 +107,54 @@ const Home = () => {
   useEffect(() => {
     // Chỉ kiểm tra onboarding 1 lần duy nhất khi vừa load user xong
     if (user && !hasCheckedOnboarding) {
-      console.log('[Home] Checking onboarding state for:', user.username);
+      const isAdmin = user.roles?.includes('ROLE_ADMIN');
+      console.log('[Home] User identification:', { 
+        username: user.username, 
+        roles: user.roles,
+        isAdmin: isAdmin,
+        hasGoals: !!user.goals,
+        hasJob: !!user.job,
+        hasInterests: !!user.interests,
+        hasLevel: !!user.level
+      });
       
-      const hasOnboardingData = user.goals || user.job || user.interests;
-      
-      if (!hasOnboardingData) {
-        setShowOnboarding(true);
+      // ADMIN và những người đã có dữ liệu thì không hiện onboarding
+      if (!isAdmin) {
+        const hasOnboardingData = user.goals || user.job || user.interests || user.level;
+        if (!hasOnboardingData) {
+          console.log('[Home] Triggering onboarding for:', user.username);
+          setShowOnboarding(true);
+        } else {
+          console.log('[Home] User already has onboarding data, skipping.');
+        }
+      } else {
+        console.log('[Home] User is admin, skipping onboarding.');
       }
       setHasCheckedOnboarding(true);
     }
   }, [user, hasCheckedOnboarding]);
 
-  // Log activity: Searching (Debounced)
+  // ── Full-text search — gọi backend khi user gõ (debounced 400ms) ────────────
+
   useEffect(() => {
-    if (!searchQuery.trim()) return;
-
-    const timer = setTimeout(() => {
-      api.post('/progress/log-search', { query: searchQuery }).catch(err => {
-        console.error('Failed to log search activity', err);
-      });
-    }, 2000); // 2 seconds debounce
-
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await api.get(`/courses/search?q=${encodeURIComponent(searchQuery.trim())}`);
+        setSearchResults(res.data);
+      } catch (err) {
+        console.error('Search failed', err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 400);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+  // ──────────────────────────────────────────────────────────────────────────
 
   const handleOnboardingComplete = async () => {
     setShowOnboarding(false);
@@ -116,6 +169,14 @@ const Home = () => {
       console.error('Failed to sync user data after onboarding', err);
     }
   };
+
+  // Helper to find roots - Made more robust with common keywords
+  const lifeSkillsRoot = categories.find(root => !root.parentCategory && 
+    (root.name?.toUpperCase().includes('SỐNG') || root.name?.toUpperCase().includes('LIFE') || root.name?.toUpperCase().includes('ĐỜI SỐNG') || root.name?.toUpperCase().includes('CĂN BẢN'))
+  );
+  const digitalSkillsRoot = categories.find(root => !root.parentCategory && 
+    (root.name?.toUpperCase().includes('SỐ') || root.name?.toUpperCase().includes('DIGITAL') || root.name?.toUpperCase().includes('CÔNG NGHỆ'))
+  );
 
   const fetchProgressData = async () => {
     setLoading(true);
@@ -162,12 +223,22 @@ const Home = () => {
     }
   };
 
-  const fetchAllCourses = async () => {
+  const fetchAllCourses = async (page = 0) => {
     setLoadingCourses(true);
     try {
-      const courseRes = await api.get('/courses');
-      setAllCourses(courseRes.data);
-      return courseRes.data;
+      let categoryParam = "";
+      if (activeHomeTab === 'life-skills' && lifeSkillsRoot) {
+        categoryParam = `&categoryId=${selectedSubCatId !== 'all' ? selectedSubCatId : lifeSkillsRoot.id}`;
+      } else if (activeHomeTab === 'digital-skills' && digitalSkillsRoot) {
+        categoryParam = `&categoryId=${selectedSubCatId !== 'all' ? selectedSubCatId : digitalSkillsRoot.id}`;
+      }
+
+      const courseRes = await api.get(`/courses?page=${page}&size=${pageSize}${categoryParam}`);
+      const data = courseRes.data.content || [];
+      setAllCourses(data);
+      setTotalPages(courseRes.data.totalPages || 0);
+      setCurrentPage(page);
+      return data;
     } catch (err) {
       console.error('Failed to fetch courses', err);
       return [];
@@ -175,6 +246,7 @@ const Home = () => {
       setLoadingCourses(false);
     }
   };
+
 
   const fetchLeaderboard = async () => {
     try {
@@ -209,7 +281,13 @@ const Home = () => {
     return [...new Set(ids)];
   };
 
-  const [dataLoaded, setDataLoaded] = useState(false);
+
+  // Tự động fetch lại khi đổi tab hoặc đổi sub-category
+  useEffect(() => {
+    if (dataLoaded && (activeHomeTab === 'life-skills' || activeHomeTab === 'digital-skills')) {
+      fetchAllCourses(0);
+    }
+  }, [activeHomeTab, selectedSubCatId, dataLoaded]);
 
   useEffect(() => {
     const loadInitialData = async () => {
@@ -253,11 +331,16 @@ const Home = () => {
       message.success("Đăng ký khóa học thành công! Bạn có thể bắt đầu học ngay.");
       
       // REFRESH FULL DASHBOARD DATA FOR TOTAL SYNC
+      const updatedCourses = await fetchAllCourses();
       await Promise.all([
         fetchProgressData(),
-        fetchAllCourses(),
-        fetchRoadmap()
+        fetchRoadmap(),
+        fetchRecommendations(updatedCourses)
       ]);
+      
+      // AUTO SWITCH TO LEARNING TAB TO SHOW THE NEW COURSE
+      setActiveHomeTab('learning');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       
     } catch (err) {
       hideLoading();
@@ -286,7 +369,6 @@ const Home = () => {
     }
   };
 
-  const [activeHomeTab, setActiveHomeTab] = useState('learning'); // 'learning', 'failed', 'catalog', 'roadmap', 'life-skills'
 
   const handleStartQuiz = (id, mode = 'normal') => {
     api.post('/progress/log-search', { query: `START_COURSE:${id}` }).catch(() => {});
@@ -335,13 +417,7 @@ const Home = () => {
     </div>
   );
 
-  // Helper to find roots - Made more robust with common keywords
-  const lifeSkillsRoot = categories.find(root => !root.parentCategory && 
-    (root.name?.toUpperCase().includes('SỐNG') || root.name?.toUpperCase().includes('LIFE') || root.name?.toUpperCase().includes('ĐỜI SỐNG') || root.name?.toUpperCase().includes('CĂN BẢN'))
-  );
-  const digitalSkillsRoot = categories.find(root => !root.parentCategory && 
-    (root.name?.toUpperCase().includes('SỐ') || root.name?.toUpperCase().includes('DIGITAL') || root.name?.toUpperCase().includes('CÔNG NGHỆ'))
-  );
+
 
   return (
     <AnimatedPage>
@@ -375,15 +451,34 @@ const Home = () => {
 
         {/* Nav 1 (White Nav) */}
         <nav className="bg-white px-2 md:px-8 min-h-[50px] py-1 flex items-center justify-between border-b border-[#e8e8e8]">
-          <div className="flex items-center gap-3 md:gap-6 text-[#595959] text-[13px] md:text-[15px] overflow-x-auto whitespace-nowrap flex-1 pr-2 pb-1 md:pb-0 scrollbar-hide">
-             <button onClick={() => { setActiveHomeTab('learning'); window.scrollTo({top: 0, behavior: 'smooth'}); }} className="hover:text-[#0050b3] shrink-0 outline-none">Trang chủ</button>
-             <button onClick={() => { setActiveHomeTab('catalog'); window.scrollTo({top: 0, behavior: 'smooth'}); }} className="text-[#d9534f] font-medium shrink-0 outline-none">Khám phá Khóa học</button>
+          <div className="flex-1 flex items-center gap-3">
+             {user?.companyId && (
+               <div className="flex items-center gap-2 border-r pr-4 mr-2">
+                 {user?.companyLogo ? (
+                   <img src={user.companyLogo} alt={user.companyName} className="h-8 object-contain" />
+                 ) : (
+                   <div className="w-8 h-8 bg-blue-100 text-blue-800 rounded flex items-center justify-center font-bold" style={{ backgroundColor: user?.companyTheme ? `${user.companyTheme}20` : undefined, color: user?.companyTheme }}>
+                     {user.companyName?.charAt(0) || 'C'}
+                   </div>
+                 )}
+                 <span className="font-bold text-lg hidden md:block" style={{ color: user?.companyTheme || '#0050b3' }}>{user.companyName}</span>
+                 <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase" style={{ backgroundColor: user?.companyTheme ? `${user.companyTheme}20` : '#e6f7ff', color: user?.companyTheme || '#0050b3' }}>Nội bộ</span>
+               </div>
+             )}
           </div>
           
           <div className="flex items-center gap-4">
             <div className="text-[#595959] text-[13px] hidden md:flex items-center gap-2">
               Kế hoạch <select className="border border-[#d9d9d9] rounded px-2 py-0.5 outline-none bg-white"><option>2025 - 2030</option></select>
             </div>
+            {deferredPrompt && (
+              <button 
+                onClick={handleInstall}
+                className="flex items-center gap-2 bg-[#0050b3] text-white px-3 py-1.5 rounded-full text-[12px] font-bold shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 animate-pulse transition-all"
+              >
+                <Plus size={14} /> Cài đặt App
+              </button>
+            )}
             <button className="text-[#595959] hover:text-[#0050b3] px-2"><Bell size={18} /></button>
             
             {/* User Dropdown */}
@@ -420,7 +515,7 @@ const Home = () => {
                     <span>Quản lý tài khoản</span>
                   </button>
 
-                  {user?.roles?.includes('ROLE_ADMIN') && (
+                  {(user?.roles?.includes('ROLE_ADMIN') || user?.roles?.includes('ROLE_COMPANY_ADMIN')) && (
                     <button 
                       onClick={() => navigate('/admin')} 
                       className="w-full text-left px-4 py-2 text-[#262626] hover:bg-[#f5f5f5] text-[14px] flex items-center gap-2"
@@ -444,7 +539,7 @@ const Home = () => {
         </nav>
 
         {/* Dashboard Navigation Channels - Ant Design Powered */}
-        <div className="bg-[#0050b3] px-4 md:px-8 shadow-md">
+        <div className="px-4 md:px-8 shadow-md transition-colors duration-300" style={{ backgroundColor: user?.companyTheme || '#0050b3' }}>
           <ConfigProvider
             theme={{
               components: {
@@ -486,7 +581,7 @@ const Home = () => {
 
         <main className="max-w-[1100px] mx-auto px-4 py-8">
           {/* SmartBuddy Welcome Card */}
-          <div className="bg-gradient-to-br from-[#0050b3] to-[#003a8c] rounded-2xl p-6 mb-8 text-white shadow-xl relative overflow-hidden">
+          <div className="rounded-2xl p-6 mb-8 text-white shadow-xl relative overflow-hidden transition-colors duration-300" style={{ background: user?.companyTheme ? `linear-gradient(to bottom right, ${user.companyTheme}, #000000)` : 'linear-gradient(to bottom right, #0050b3, #003a8c)' }}>
              <div className="absolute top-0 right-0 p-4 opacity-10">
                 <Sparkles size={120} />
              </div>
@@ -539,13 +634,60 @@ const Home = () => {
           {/* Search */}
           <div className="mb-6">
             <div className="relative max-w-full">
-              <input 
-                type="text" 
-                placeholder="Nhập tên khóa học" 
+              <input
+                type="text"
+                placeholder="Tìm kiếm khóa học, bài học... (tìm theo nội dung)"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-white px-4 py-2.5 border border-[#d9d9d9] text-[14px] focus:outline-none focus:border-[#0050b3] shadow-sm placeholder:text-[#bfbfbf] rounded-md"
+                className="w-full bg-white px-4 py-2.5 border border-[#d9d9d9] text-[14px] focus:outline-none focus:border-[#0050b3] shadow-sm placeholder:text-[#bfbfbf] rounded-md pr-10"
               />
+              {isSearching && (
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              )}
+
+              {/* Search Results Dropdown */}
+              {searchQuery.trim() && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#d9d9d9] rounded-xl shadow-xl z-50 overflow-hidden max-h-96 overflow-y-auto">
+                  {isSearching ? (
+                    <div className="py-6 text-center text-[13px] text-gray-400">Đang tìm kiếm...</div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="py-6 text-center text-[13px] text-gray-400">
+                      Không tìm thấy khóa học nào với từ khóa "<strong>{searchQuery}</strong>"
+                    </div>
+                  ) : (
+                    <>
+                      <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-[11px] font-black text-gray-400 uppercase tracking-widest">
+                        {searchResults.length} kết quả — tìm trong toàn bộ nội dung
+                      </div>
+                      {searchResults.map(course => (
+                        <div key={course.id} className="flex items-center gap-3 px-4 py-3 hover:bg-blue-50 transition-colors border-b border-gray-50 last:border-0">
+                          {course.imageUrl ? (
+                            <img src={course.imageUrl} alt={course.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0 font-bold text-lg">
+                              {course.title?.[0]}
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="font-bold text-[#1b2559] text-sm truncate">{course.title}</p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-[10px] text-gray-400 font-medium">{course.level}</span>
+                              {course.category && <span className="text-[10px] text-blue-500 font-medium">• {course.category}</span>}
+                              {course.isPrivate && <span className="text-[10px] text-orange-500 font-bold">• Nội bộ</span>}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => { setSearchQuery(''); handleRegisterCourse(course.id); }}
+                            className="shrink-0 text-[12px] font-bold text-white bg-[#0050b3] px-3 py-1.5 rounded-lg hover:bg-[#003a8c] transition-colors"
+                          >
+                            Đăng ký
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -596,26 +738,43 @@ const Home = () => {
                                      {week.course_ids.map(courseId => {
                                         const foundCourse = allCourses.find(c => c.id === courseId);
                                         if (!foundCourse) return null;
+                                        
+                                        const isRegistered = quizzes.some(en => en.courseId === courseId);
+                                        
                                         return (
                                            <div 
                                               key={courseId}
-                                              onClick={() => handleRegisterCourse(courseId)}
-                                              className={`bg-white/80 p-3 rounded-xl border border-blue-100 flex items-center gap-3 transition-all group ${registeringCourseId === courseId ? "opacity-50 cursor-not-allowed" : "cursor-pointer hover:bg-white hover:shadow-sm"}`}
+                                              onClick={() => isRegistered ? handleStartQuiz(courseId) : handleRegisterCourse(courseId)}
+                                              className={`bg-white/80 p-3 rounded-xl border flex items-center gap-3 transition-all group ${
+                                                registeringCourseId === courseId ? "opacity-50 cursor-not-allowed" : 
+                                                isRegistered ? "border-green-200 bg-green-50/30 cursor-pointer hover:shadow-md" : 
+                                                "border-blue-100 cursor-pointer hover:bg-white hover:shadow-sm"
+                                              }`}
                                            >
-                                              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
+                                              <div className={`w-12 h-12 ${isRegistered ? 'bg-green-100' : 'bg-blue-100'} rounded-lg flex items-center justify-center shrink-0 overflow-hidden`}>
                                                  {registeringCourseId === courseId ? (
-                                                     <RefreshCw className="w-6 h-6 text-[#0050b3] animate-spin" />
+                                                      <RefreshCw className="w-6 h-6 text-[#0050b3] animate-spin" />
+                                                  ) : isRegistered ? (
+                                                      <CheckCircle className="w-6 h-6 text-green-600" />
                                                   ) : foundCourse.imageUrl ? (
-                                                     <img src={foundCourse.imageUrl} className="w-full h-full object-cover" />
+                                                      <img src={foundCourse.imageUrl} className="w-full h-full object-cover" />
                                                   ) : (
-                                                     <GraduationCap className="w-6 h-6 text-[#0050b3]" />
+                                                      <GraduationCap className="w-6 h-6 text-[#0050b3]" />
                                                   )}
                                               </div>
                                               <div className="flex-1 min-w-0">
-                                                 <h4 className="text-[13px] font-bold text-[#333] truncate group-hover:text-[#0050b3]">{foundCourse.title}</h4>
-                                                 <span className="text-[10px] text-[#8c8c8c] uppercase font-bold">{foundCourse.level || 'Cơ bản'}</span>
+                                                 <div className="flex items-center gap-2">
+                                                   <h4 className="text-[13px] font-bold text-[#333] truncate group-hover:text-[#0050b3]">{foundCourse.title}</h4>
+                                                   {isRegistered && (
+                                                     <span className="bg-green-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase">ĐÃ ĐĂNG KÝ</span>
+                                                   )}
+                                                 </div>
+                                                 <div className="flex items-center gap-1.5">
+                                                   <span className="text-[10px] text-[#8c8c8c] uppercase font-bold">{foundCourse.level || 'Cơ bản'}</span>
+                                                   {isRegistered && <span className="text-[10px] text-green-600 font-bold">• TIẾP TỤC HỌC</span>}
+                                                 </div>
                                               </div>
-                                              <ChevronDown className="w-4 h-4 text-[#8c8c8c] -rotate-90" />
+                                              <ChevronDown className={`w-4 h-4 ${isRegistered ? 'text-green-400' : 'text-blue-400'} -rotate-90`} />
                                            </div>
                                         );
                                      })}
@@ -708,6 +867,11 @@ const Home = () => {
                             {activeHomeTab === 'life-skills' ? 'Kỹ năng mới' : 'Mới'}
                           </span>
                           <span className="bg-white/90 text-gray-700 px-2 py-0.5 text-[10px] font-bold uppercase rounded-sm shadow-sm">{course.level || 'Cơ bản'}</span>
+                          {course.isPrivate && (
+                            <span className="bg-[#0050b3] text-white px-2 py-0.5 text-[10px] font-bold uppercase rounded-sm shadow-sm">
+                              NỘI BỘ
+                            </span>
+                          )}
                         </div>
                       </div>
                       
@@ -735,6 +899,63 @@ const Home = () => {
                   ))
                   }
                 </div>
+
+                {/* Phân trang */}
+                {totalPages > 1 && (
+                  <div className="mt-12 flex justify-center items-center gap-1">
+                    <button
+                      onClick={() => fetchAllCourses(currentPage - 1)}
+                      disabled={currentPage === 0}
+                      className="px-3 py-2 border border-gray-300 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors text-sm font-medium"
+                    >
+                      Trước
+                    </button>
+
+                    {(() => {
+                      const pages = [];
+                      const delta = 2;
+                      const left = currentPage - delta;
+                      const right = currentPage + delta;
+                      let lastPrinted = -1;
+                      for (let i = 0; i < totalPages; i++) {
+                        const isEdge = i === 0 || i === totalPages - 1;
+                        const isNear = i >= left && i <= right;
+                        if (isEdge || isNear) {
+                          if (lastPrinted !== -1 && i - lastPrinted > 1) {
+                            pages.push('ellipsis-' + i);
+                          }
+                          pages.push(i);
+                          lastPrinted = i;
+                        }
+                      }
+                      return pages.map((p) =>
+                        typeof p === 'string' ? (
+                          <span key={p} className="w-9 text-center text-gray-400 text-sm select-none">…</span>
+                        ) : (
+                          <button
+                            key={p}
+                            onClick={() => fetchAllCourses(p)}
+                            className={`w-9 h-9 rounded-lg text-sm font-bold transition-all ${
+                              currentPage === p
+                                ? 'bg-[#0050b3] text-white shadow-md'
+                                : 'bg-white border border-gray-300 text-gray-600 hover:border-[#0050b3] hover:text-[#0050b3]'
+                            }`}
+                          >
+                            {p + 1}
+                          </button>
+                        )
+                      );
+                    })()}
+
+                    <button
+                      onClick={() => fetchAllCourses(currentPage + 1)}
+                      disabled={currentPage >= totalPages - 1}
+                      className="px-3 py-2 border border-gray-300 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors text-sm font-medium"
+                    >
+                      Sau
+                    </button>
+                  </div>
+                )}
               </div>
             ) : filteredEnrollments.length > 0 ? (
               <div className="flex flex-col gap-10">
@@ -857,7 +1078,9 @@ const Home = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {recommendations.map((item, idx) => {
+                    {recommendations
+                      .filter(item => !quizzes.some(en => en.courseId === item.course.id))
+                      .map((item, idx) => {
                       const course = item.course;
                       const reason = item.aiReason;
                       
@@ -914,69 +1137,6 @@ const Home = () => {
               </div>
             )}
 
-            {/* Cải tiến: Bảng Xếp Hạng (Giữ lại để tạo động lực) */}
-            <div className="mt-16">
-              {/* Bảng Vàng Gamification */}
-              <div className="bg-white border border-[#f0f0f0] p-8 shadow-xl rounded-[24px] bg-gradient-to-br from-white to-[#fffb8f]/5 relative overflow-hidden max-w-[800px] mx-auto">
-                <div className="absolute bottom-0 right-0 p-8 opacity-[0.03] pointer-events-none">
-                   <Award className="w-48 h-48" />
-                </div>
-                <div className="flex items-center justify-between mb-8 border-b border-gray-100 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="bg-[#fdb813] p-2 rounded-xl text-white shadow-lg shadow-yellow-500/20">
-                      <Award className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h2 className="text-[22px] font-black text-[#2b3674]">Bảng Vàng Thi Đua</h2>
-                      <p className="text-[#8c8c8c] text-[12px] font-medium uppercase tracking-widest">Kỳ học gần nhất</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end">
-                     <span className="text-[11px] bg-[#fdb813] text-white px-3 py-1 rounded-full font-black shadow-sm tracking-tighter">LIVE</span>
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 relative z-10">
-                  {leaderboard && leaderboard.length === 0 ? (
-                     <div className="col-span-full text-center py-10">
-                        <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                          <TrendingUp className="w-6 h-6 text-gray-300" />
-                        </div>
-                        <p className="text-[#8c8c8c] text-[14px] italic">Đang cập nhật danh sách chiến thần...</p>
-                     </div>
-                  ) : (
-                     leaderboard && leaderboard.map((lb, i) => (
-                       <div key={i} className={`flex items-center gap-4 p-4 rounded-2xl hover:bg-white hover:shadow-lg transition-all border border-transparent hover:border-blue-50 group cursor-default ${i < 3 ? 'bg-[#f4f7fe]/50' : 'bg-white'}`}>
-                         <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-[16px] shadow-sm shrink-0 ${
-                           i === 0 ? 'bg-gradient-to-tr from-[#fdb813] to-[#ffe58f] text-white ring-4 ring-yellow-500/10' : 
-                           i === 1 ? 'bg-gradient-to-tr from-[#bfbfbf] to-[#e6e6e6] text-white ring-4 ring-gray-200/20' : 
-                           i === 2 ? 'bg-gradient-to-tr from-[#d48806] to-[#ffd666] text-white ring-4 ring-orange-200/20' : 
-                           'bg-white text-[#8c8c8c] border border-gray-100'
-                         }`}>
-                           {i + 1}
-                         </div>
-                         <div className="flex-1 min-w-0">
-                            <p className="text-[16px] font-black text-[#2b3674] truncate group-hover:text-[#0050b3] transition-colors">{lb.username}</p>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-tighter ${
-                                lb.badge.includes('Vàng') ? 'bg-yellow-500 text-white' : 
-                                lb.badge.includes('Bạc') ? 'bg-gray-400 text-white' : 
-                                'bg-green-500 text-white'
-                              }`}>
-                                {lb.badge}
-                              </span>
-                            </div>
-                         </div>
-                         <div className="text-right shrink-0">
-                            <span className="text-[20px] font-black text-[#0050b3]">{lb.score}</span>
-                            <p className="text-[10px] text-[#8c8c8c] uppercase font-bold tracking-widest">Điểm</p>
-                         </div>
-                       </div>
-                     ))
-                  )}
-                </div>
-              </div>
-            </div>
 
         </main>
 

@@ -8,13 +8,18 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
 import lombok.ToString;
 
 @Entity
 @Table(name = "khoa_hoc")
 @Data
 @NoArgsConstructor
-@ToString(exclude = {"category", "lessons", "quizzes"})
+@ToString(exclude = {"category", "lessons", "quizzes", "company"})
+@FilterDef(name = "tenantFilter", parameters = {@ParamDef(name = "companyId", type = Long.class)})
+@Filter(name = "tenantFilter", condition = "COALESCE(company_id, -1) = :companyId")
 public class Course {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -42,6 +47,10 @@ public class Course {
     @JoinColumn(name = "category_id")
     private Category category;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "company_id")
+    private Company company;
+
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties("course")
     private List<Lesson> lessons = new ArrayList<>();
@@ -49,4 +58,7 @@ public class Course {
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties("course")
     private List<Quiz> quizzes = new ArrayList<>();
+
+    @Column(name = "is_private", columnDefinition = "boolean default false")
+    private Boolean isPrivate = false;
 }

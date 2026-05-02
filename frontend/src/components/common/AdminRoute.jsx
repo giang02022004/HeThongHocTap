@@ -6,7 +6,7 @@ const AdminRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
   if (loading) return <div>Loading...</div>;
-  if (!user || !user.roles.includes('ROLE_ADMIN')) {
+  if (!user || (!user.roles.includes('ROLE_ADMIN') && !user.roles.includes('ROLE_COMPANY_ADMIN'))) {
     return <Navigate to="/" />;
   }
 

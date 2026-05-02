@@ -23,8 +23,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             @Param("isU1Admin") boolean isU1Admin, 
             @Param("isU2Admin") boolean isU2Admin);
 
-    @Query("SELECT DISTINCT m.sender FROM ChatMessage m WHERE m.recipient IS NULL")
+    @Query("SELECT DISTINCT m.sender FROM ChatMessage m WHERE m.recipient IS NULL AND m.sender.company IS NULL AND m.sender.role NOT LIKE '%ADMIN%'")
     List<User> findUsersWhoMessagedAdmin();
+
+    @Query("SELECT DISTINCT m.sender FROM ChatMessage m WHERE m.recipient IS NULL AND m.sender.company.id = :companyId AND m.sender.role NOT LIKE '%ADMIN%'")
+    List<User> findUsersWhoMessagedAdminByCompanyId(@Param("companyId") Long companyId);
 
     @Query(value = "SELECT c.* FROM tin_nhan_chat c " +
            "JOIN nguoi_dung s ON c.nguoi_gui_id = s.id " +

@@ -22,13 +22,18 @@ public class UserDetailsImpl implements UserDetails {
 
   private String job;
   private String goals;
+  private String interests;
+  private String skills;
+  private String level;
   private String learningStyle;
   private String behaviorSummary;
+  private Long companyId;
 
   private Collection<? extends GrantedAuthority> authorities;
 
   public UserDetailsImpl(Long id, String username, String email, String password,
-      String job, String goals, String learningStyle, String behaviorSummary,
+      String job, String goals, String interests, String skills, String level,
+      String learningStyle, String behaviorSummary, Long companyId,
       Collection<? extends GrantedAuthority> authorities) {
     this.id = id;
     this.username = username;
@@ -36,8 +41,12 @@ public class UserDetailsImpl implements UserDetails {
     this.password = password;
     this.job = job;
     this.goals = goals;
+    this.interests = interests;
+    this.skills = skills;
+    this.level = level;
     this.learningStyle = learningStyle;
     this.behaviorSummary = behaviorSummary;
+    this.companyId = companyId;
     this.authorities = authorities;
   }
 
@@ -55,14 +64,22 @@ public class UserDetailsImpl implements UserDetails {
         user.getPassword(), 
         user.getJob(),
         user.getGoals(),
+        user.getInterests(),
+        user.getSkills(),
+        user.getLevel(),
         user.getLearningStyle(),
         user.getBehaviorSummary(),
+        user.getCompany() != null ? user.getCompany().getId() : null,
         authorities);
   }
 
   @Override
   public Collection<? extends GrantedAuthority> getAuthorities() {
     return authorities;
+  }
+
+  public Long getCompanyId() {
+    return companyId;
   }
 
   public Long getId() {
@@ -89,6 +106,18 @@ public class UserDetailsImpl implements UserDetails {
 
   public String getGoals() {
     return goals;
+  }
+
+  public String getInterests() {
+    return interests;
+  }
+
+  public String getSkills() {
+    return skills;
+  }
+
+  public String getLevel() {
+    return level;
   }
 
   public String getLearningStyle() {

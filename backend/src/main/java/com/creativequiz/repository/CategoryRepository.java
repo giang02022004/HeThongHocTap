@@ -16,4 +16,6 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     List<Category> findAllActive();
 
     Optional<Category> findByNameIgnoreCase(String name);
+
+    List<Category> findByCompanyIdAndIsPrivateTrue(Long companyId);
 }

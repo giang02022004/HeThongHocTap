@@ -16,15 +16,22 @@ public class CategoryController {
     @Autowired
     private CategoryService categoryService;
 
+    @Autowired
+    private com.creativequiz.repository.CategoryRepository categoryRepository;
+
     @GetMapping
     public ResponseEntity<List<Category>> getAllCategories() {
         return ResponseEntity.ok(categoryService.layTatCaDanhMucHoatDong());
     }
 
     @GetMapping("/admin")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<Category>> getAllCategoriesAdmin() {
-        return ResponseEntity.ok(categoryService.layTatCaDanhMucAdmin());
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public ResponseEntity<List<Category>> getAllCategoriesAdmin(@org.springframework.security.core.annotation.AuthenticationPrincipal com.creativequiz.security.services.UserDetailsImpl userDetails) {
+        if (userDetails.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            return ResponseEntity.ok(categoryService.layTatCaDanhMucAdmin());
+        } else {
+            return ResponseEntity.ok(categoryRepository.findByCompanyIdAndIsPrivateTrue(userDetails.getCompanyId()));
+        }
     }
 
     @PostMapping

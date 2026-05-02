@@ -8,14 +8,18 @@ import {
   PlayCircle, MoreVertical, ChevronRight, Filter, Calendar
 } from 'lucide-react';
 import { 
-  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb, Dropdown, Menu, List
+  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb, Dropdown, Menu, List, Pagination
 } from 'antd';
 import chatService from '../api/chatService';
 import axios from 'axios';
+import { UserOutlined, SendOutlined, UndoOutlined, CheckOutlined } from '@ant-design/icons';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend } from 'recharts';
 
 const { Sider, Header, Content } = Layout; 
 
 const AdminDashboard = () => {
+  const userRole = JSON.parse(localStorage.getItem('user'))?.roles?.[0] || 'ROLE_ADMIN';
+
   // Navigation & UI States
   const [activeTab, setActiveTab] = useState('courses'); 
   const [loading, setLoading] = useState(true);
@@ -28,12 +32,32 @@ const AdminDashboard = () => {
   const [courses, setCourses] = useState([]);
   const [categories, setCategories] = useState([]); 
   const [stats, setStats] = useState({ totalWorkers: 0, completionRate: '0.0%', totalCertificates: 0, totalCourses: 0 });
+  const [chartData, setChartData] = useState([]);
+  const [companyUserScores, setCompanyUserScores] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [companiesList, setCompaniesList] = useState([]);
+  const [searchUser, setSearchUser] = useState('');
+  const [searchCourse, setSearchCourse] = useState('');
+  const [coursePage, setCoursePage] = useState(1);
+
+  // Enrollment Management States
+  const [enrollments, setEnrollments] = useState([]);
+  const [searchEnrollment, setSearchEnrollment] = useState('');
 
   // Course Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [savingCourse, setSavingCourse] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState(null);
+  const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+  const [companyForm, setCompanyForm] = useState({ name: '', subdomain: '' });
+  const [editingCompanyId, setEditingCompanyId] = useState(null);
+
+  // Create User Modal States
+  const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false);
+  const [createUserForm, setCreateUserForm] = useState({ username: '', email: '', password: '', role: 'ROLE_USER', companyCode: '' });
+  const [savingUser, setSavingUser] = useState(false);
+
   const [formData, setFormData] = useState({
     title: '', description: '', imageUrl: '', category: '', level: 'Cơ bản', 
     lessons: [], quizzes: []
@@ -45,11 +69,18 @@ const AdminDashboard = () => {
   const [editingCourseCatId, setEditingCourseCatId] = useState(null);
   const [courseCatForm, setCourseCatForm] = useState({ name: '', description: '', parentCategoryId: '', status: 'active' });
 
+  // Onboarding Config States
+  const [onboardingConfig, setOnboardingConfig] = useState({
+    customJobs: '', customSkills: '', customGoals: '', customInterests: ''
+  });
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
+
   // Chat States
   const [conversations, setConversations] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [adminMessage, setAdminMessage] = useState("");
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -62,7 +93,13 @@ const AdminDashboard = () => {
       await Promise.all([
         fetchCourses(),
         fetchCategories(),
-        fetchStats()
+        fetchStats(),
+        fetchChartData(),
+        fetchOnboardingConfig(),
+        fetchEnrollments(),
+        userRole === 'ROLE_COMPANY_ADMIN' ? fetchCompanyUserScores() : Promise.resolve(),
+        userRole === 'ROLE_ADMIN' ? fetchUsersList() : Promise.resolve(),
+        userRole === 'ROLE_ADMIN' ? fetchCompaniesList() : Promise.resolve()
       ]);
       if (activeTab === 'chat') {
         fetchConversations();
@@ -74,27 +111,62 @@ const AdminDashboard = () => {
     }
   };
 
+  const companyId = JSON.parse(localStorage.getItem('user'))?.companyId || null;
+
   useEffect(() => {
     if (activeTab === 'chat') {
+      setUnreadChatCount(0);
       fetchConversations();
-      const token = localStorage.getItem('token');
+      const savedUser = JSON.parse(localStorage.getItem('user'));
+      const token = savedUser?.accessToken || savedUser?.token;
+      
       chatService.connect(token, (newMsg) => {
-        // Find if this message belongs to currently selected user
+        if (newMsg.recalledId) {
+          setChatMessages(prev => prev.map(m => m.id === newMsg.recalledId ? { ...m, recalled: true } : m));
+          return;
+        }
         setChatMessages(prev => {
-          // Check if message is from/to the selected user
-          // Note: In admin view, newMsg.sender is the user
+          const isDuplicate = prev.some(m => m.id && newMsg.id && m.id === newMsg.id);
+          if (isDuplicate) return prev;
           return [...prev, newMsg];
         });
-        fetchConversations(); // Refresh list to show new message/active users
+        fetchConversations();
       }, () => {
         chatService.subscribeToAdminMessages((msg) => {
-          setChatMessages(prev => [...prev, msg]);
+          if (msg.recalledId) {
+            setChatMessages(prev => prev.map(m => m.id === msg.recalledId ? { ...m, recalled: true } : m));
+            return;
+          }
+          setChatMessages(prev => {
+            const isDuplicate = prev.some(m => m.id && msg.id && m.id === msg.id);
+            if (isDuplicate) return prev;
+            return [...prev, msg];
+          });
           fetchConversations();
-        });
+        }, companyId);
+      });
+    } else {
+      // Khi không ở tab chat — vẫn kết nối để nhận thông báo
+      const savedUser = JSON.parse(localStorage.getItem('user'));
+      const token = savedUser?.accessToken || savedUser?.token;
+      chatService.connect(token, () => {}, () => {
+        chatService.subscribeToAdminMessages((msg) => {
+          if (!msg.recalledId) {
+            setUnreadChatCount(c => c + 1);
+            fetchConversations();
+          }
+        }, companyId);
       });
     }
     return () => chatService.disconnect();
   }, [activeTab]);
+
+  const fetchEnrollments = async () => {
+    try {
+      const res = await api.get('/progress/admin/enrollments');
+      setEnrollments(res.data || []);
+    } catch (err) { console.error('fetchEnrollments error', err); }
+  };
 
   const fetchConversations = async () => {
     try {
@@ -110,24 +182,47 @@ const AdminDashboard = () => {
     } catch (err) { console.error(err); }
   };
 
-  const handleSelectUser = (user) => {
+  const handleSelectUser = async (user) => {
     setSelectedUser(user);
     fetchChatHistory(user.id);
+    try {
+      await api.put(`/chat/read/${user.id}`);
+      fetchConversations(); // Cập nhật lại danh sách hội thoại để xóa số tin chưa đọc
+    } catch (err) { console.error("Mark as read failed", err); }
+  };
+
+  const handleRecallAdminMessage = async (msgId) => {
+      try {
+          await api.put(`/chat/recall/${msgId}`);
+          setChatMessages(prev => prev.map(m => m.id === msgId ? { ...m, recalled: true } : m));
+          message.success("Đã thu hồi tin nhắn.");
+      } catch (err) {
+          message.error("Không thể thu hồi tin nhắn này.");
+      }
   };
 
   const handleSendAdminMessage = () => {
     if (!adminMessage.trim() || !selectedUser) return;
     
+    // Kiểm tra kết nối trước khi gửi
+    if (!chatService.client || !chatService.client.connected) {
+      message.error("Mất kết nối máy chủ Chat. Vui lòng thử lại sau giây lát.");
+      return;
+    }
+
     chatService.sendMessage(adminMessage, selectedUser.id);
     
     // Optimistic update
+    const currentUser = JSON.parse(localStorage.getItem('user'));
     const newMsg = {
-        sender: JSON.parse(localStorage.getItem('user')),
+        id: Date.now(), // Tạm thời tạo ID để lọc trùng
+        sender: currentUser,
         recipient: selectedUser,
         content: adminMessage,
-        createdAt: new Date(),
+        createdAt: new Date().toISOString(),
         isMine: true
     };
+    
     setChatMessages(prev => [...prev, newMsg]);
     setAdminMessage("");
   };
@@ -143,6 +238,116 @@ const AdminDashboard = () => {
     } catch (err) { console.error(err); }
   };
 
+  const fetchChartData = async () => {
+    try {
+      const res = await api.get('/dashboard/chart');
+      setChartData(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchCompanyUserScores = async () => {
+    try {
+      const res = await api.get('/company/users/scores');
+      setCompanyUserScores(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchUsersList = async () => {
+    try {
+      const res = await api.get('/user/admin/list');
+      setUsersList(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchCompaniesList = async () => {
+    try {
+      const res = await api.get('/company/admin/list');
+      setCompaniesList(res.data);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleCreateUser = async () => {
+    if (!createUserForm.username || !createUserForm.email || !createUserForm.password) {
+      message.error('Vui lòng nhập đủ thông tin!');
+      return;
+    }
+    setSavingUser(true);
+    try {
+      await api.post('/auth/signup', {
+        username: createUserForm.username,
+        email: createUserForm.email,
+        password: createUserForm.password,
+        role: createUserForm.role === 'ROLE_ADMIN' ? 'admin' : 'user',
+        companyCode: createUserForm.companyCode || undefined
+      });
+      // Nếu là COMPANY_ADMIN thì cập nhật role sau khi tạo
+      if (createUserForm.role === 'ROLE_COMPANY_ADMIN') {
+        const res = await api.get('/user/admin/list');
+        const newUser = res.data.find(u => u.email === createUserForm.email);
+        if (newUser) {
+          const companyId = companiesList.find(c => c.subdomain === createUserForm.companyCode)?.id;
+          await api.put(`/user/admin/${newUser.id}/role`, { role: 'ROLE_COMPANY_ADMIN', companyId });
+        }
+      }
+      message.success('Tạo tài khoản thành công!');
+      setIsCreateUserModalOpen(false);
+      setCreateUserForm({ username: '', email: '', password: '', role: 'ROLE_USER', companyCode: '' });
+      fetchUsersList();
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Tạo tài khoản thất bại!');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const handleUpdateUserRole = async (userId, newRole, companyId) => {
+    try {
+      await api.put(`/user/admin/${userId}/role`, { role: newRole, companyId });
+      message.success("Cập nhật quyền thành công!");
+      fetchUsersList();
+    } catch (err) {
+      message.error("Lỗi khi cập nhật quyền!");
+    }
+  };
+
+  const handleToggleUserStatus = async (user) => {
+    const newStatus = user.status === 'banned' ? 'hoat_dong' : 'banned';
+    try {
+      await api.put(`/user/admin/${user.id}/status`, { status: newStatus });
+      message.success(`Đã ${newStatus === 'banned' ? 'khóa' : 'mở khóa'} tài khoản thành công!`);
+      fetchUsersList();
+    } catch (err) {
+      message.error("Lỗi cập nhật trạng thái!");
+    }
+  };
+
+  const handleSaveCompany = async () => {
+      try {
+          if (editingCompanyId) {
+               await api.put(`/company/admin/${editingCompanyId}`, companyForm);
+               message.success("Cập nhật công ty thành công!");
+          } else {
+               await api.post(`/company/admin`, companyForm);
+               message.success("Thêm công ty thành công!");
+          }
+          setIsCompanyModalOpen(false);
+          fetchCompaniesList();
+      } catch(err) {
+          message.error("Lỗi lưu công ty");
+      }
+  };
+
+  const handleDeleteCompany = async (id) => {
+      if (!window.confirm('Bạn có chắc chắn muốn xóa công ty này? Toàn bộ nhân viên sẽ bị mất liên kết.')) return;
+      try {
+          await api.delete(`/company/admin/${id}`);
+          message.success("Xóa công ty thành công!");
+          fetchCompaniesList();
+      } catch(err) {
+          message.error("Lỗi xóa công ty");
+      }
+  };
+
   const fetchCategories = async () => {
     try {
       const res = await api.get('/categories/admin');
@@ -152,9 +357,35 @@ const AdminDashboard = () => {
 
   const fetchCourses = async () => {
     try {
-      const res = await api.get('/courses');
+      const res = await api.get('/courses/admin');
       setCourses(res.data);
     } catch (err) { console.error(err); }
+  };
+
+  const fetchOnboardingConfig = async () => {
+    try {
+      const res = await api.get('/company/onboarding-config');
+      if (res.data) {
+        setOnboardingConfig({
+          customJobs: res.data.customJobs || '',
+          customSkills: res.data.customSkills || '',
+          customGoals: res.data.customGoals || '',
+          customInterests: res.data.customInterests || ''
+        });
+      }
+    } catch (err) { console.error(err); }
+  };
+
+  const handleSaveOnboardingConfig = async () => {
+    setSavingOnboarding(true);
+    try {
+      await api.put('/company/onboarding-config', onboardingConfig);
+      message.success("Lưu cấu hình khảo sát thành công!");
+    } catch (err) {
+      message.error("Không thể lưu cấu hình!");
+    } finally {
+      setSavingOnboarding(false);
+    }
   };
 
   const handleFileUpload = async (e, type, context = 'skill', extraIndex = null) => {
@@ -430,16 +661,26 @@ const AdminDashboard = () => {
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-[#1b2559]">ANTIGRAVITY</h1>
-              <span className="text-[10px] font-bold text-[#a3aed1] uppercase tracking-[0.2em]">Learning Admin</span>
+              <span className="text-[10px] font-bold text-[#a3aed1] uppercase tracking-[0.2em]">
+                {JSON.parse(localStorage.getItem('user'))?.companyId ? JSON.parse(localStorage.getItem('user')).companyName : 'Learning Admin'}
+              </span>
             </div>
           </div>
 
           <nav className="space-y-1.5">
             {[
               { id: 'overview', label: 'Tổng Quan', icon: <LayoutDashboard size={20}/> },
+              ...(userRole === 'ROLE_ADMIN' 
+                  ? [
+                      { id: 'manage_users', label: 'Quản Lý Người Dùng', icon: <Users size={20}/> },
+                      { id: 'companies', label: 'Quản Lý Doanh Nghiệp', icon: <LayoutDashboard size={20}/> }
+                    ]
+                  : [{ id: 'users', label: 'Thống Kê Tài Khoản', icon: <Users size={20}/> }]),
               { id: 'courses', label: 'Lộ Trình Học', icon: <BookOpen size={20}/> },
               { id: 'course_cats', label: 'Danh Mục Lộ Trình', icon: <Filter size={20}/> },
-              { id: 'chat', label: 'Hỗ Trợ (Chat)', icon: <MessageSquare size={20}/> }
+              { id: 'enrollments', label: 'Quản Lý Học Viên', icon: <GraduationCap size={20}/> },
+              { id: 'chat', label: 'Hỗ Trợ (Chat)', icon: <MessageSquare size={20}/>, badge: unreadChatCount },
+              ...(userRole === 'ROLE_COMPANY_ADMIN' ? [{ id: 'onboarding', label: 'Cấu Hình Khảo Sát', icon: <Settings size={20}/> }] : [])
             ].map(item => (
               <button
                 key={item.id}
@@ -454,22 +695,17 @@ const AdminDashboard = () => {
                   {item.icon}
                 </span>
                 <span className="text-[14px]">{item.label}</span>
+                {item.badge > 0 && activeTab !== item.id && (
+                  <span className="ml-auto bg-red-500 text-white text-[10px] font-black rounded-full w-5 h-5 flex items-center justify-center">
+                    {item.badge > 9 ? '9+' : item.badge}
+                  </span>
+                )}
                 {activeTab === item.id && <div className="ml-auto w-1.5 h-6 bg-[#0050b3] rounded-full shadow-lg shadow-blue-500"/>}
               </button>
             ))}
           </nav>
         </div>
 
-        <div className="mt-auto p-8 pt-0">
-           <div className="bg-gradient-to-br from-[#0050b3] to-[#1890ff] p-5 rounded-3xl text-white relative overflow-hidden shadow-xl shadow-blue-200 group">
-              <div className="absolute top-[-10%] right-[-10%] w-24 h-24 bg-white/10 rounded-full blur-2xl group-hover:scale-110 transition-transform"/>
-              <div className="relative z-10 text-center">
-                 <p className="text-[11px] font-black uppercase tracking-widest opacity-80 mb-2">Hệ thống AI</p>
-                 <p className="text-[13px] font-medium leading-relaxed mb-4">Mô hình Llama 3 đang sẵn sàng hỗ trợ bạn soạn thảo.</p>
-                 <button className="w-full bg-white/20 hover:bg-white/30 py-2 rounded-xl text-[12px] font-black transition-all backdrop-blur-md">THỬ NGAY</button>
-              </div>
-           </div>
-        </div>
       </aside>
 
       {/* MAIN CONTENT */}
@@ -477,9 +713,9 @@ const AdminDashboard = () => {
         {/* TOP BAR */}
         <header className="flex justify-between items-center mb-8 bg-white/80 backdrop-blur-xl p-4 rounded-3xl border border-white shadow-sm sticky top-0 z-20">
           <div>
-            <Breadcrumb items={[{ title: 'Hệ thống' }, { title: activeTab === 'overview' ? 'Bảng điều khiển' : activeTab === 'courses' ? 'Khóa học' : 'Danh mục' }]} />
+            <Breadcrumb items={[{ title: 'Hệ thống' }, { title: activeTab === 'overview' ? 'Bảng điều khiển' : activeTab === 'courses' ? 'Khóa học' : activeTab === 'users' ? 'Thống kê tài khoản' : activeTab === 'manage_users' ? 'Quản lý người dùng' : activeTab === 'companies' ? 'Quản lý doanh nghiệp' : 'Danh mục' }]} />
             <h2 className="text-2xl font-black text-[#1b2559] mt-1 capitalize">
-              {activeTab === 'overview' ? 'Thống Kê Tổng Quan' : activeTab === 'courses' ? 'Quản Lý Lộ Trình' : activeTab === 'chat' ? 'Hỗ trợ Học viên' : 'Danh mục Đào tạo'}
+              {activeTab === 'overview' ? 'Thống Kê Tổng Quan' : activeTab === 'courses' ? 'Quản Lý Lộ Trình' : activeTab === 'chat' ? 'Hỗ trợ Học viên' : activeTab === 'users' ? 'Thống Kê Tài Khoản' : activeTab === 'manage_users' ? 'Quản Lý Người Dùng' : activeTab === 'companies' ? 'Quản Lý Doanh Nghiệp' : 'Danh mục Đào tạo'}
             </h2>
           </div>
           <div className="flex items-center gap-4">
@@ -516,18 +752,218 @@ const AdminDashboard = () => {
               ))}
             </Row>
             
-            <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex items-center justify-center">
-               <Empty description="Biểu đồ phân tích sẽ hiển thị tại đây khi có đủ dữ liệu học tập." />
+            <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex flex-col">
+               <h3 className="text-lg font-black text-[#1b2559] mb-6">Biểu Đồ Tương Tác 7 Ngày Qua</h3>
+               {chartData.length > 0 ? (
+                 <div className="flex-1 w-full min-h-0">
+                   <ResponsiveContainer width="100%" height="100%">
+                     <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                       <defs>
+                         <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
+                           <stop offset="5%" stopColor="#1890ff" stopOpacity={0.8}/>
+                           <stop offset="95%" stopColor="#1890ff" stopOpacity={0}/>
+                         </linearGradient>
+                         <linearGradient id="colorCerts" x1="0" y1="0" x2="0" y2="1">
+                           <stop offset="5%" stopColor="#52c41a" stopOpacity={0.8}/>
+                           <stop offset="95%" stopColor="#52c41a" stopOpacity={0}/>
+                         </linearGradient>
+                       </defs>
+                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                       <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dy={10} />
+                       <YAxis axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dx={-10} />
+                       <RechartsTooltip 
+                         contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+                       />
+                       <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle"/>
+                       <Area type="monotone" dataKey="newUsers" name="Người dùng mới" stroke="#1890ff" strokeWidth={3} fillOpacity={1} fill="url(#colorUsers)" />
+                       <Area type="monotone" dataKey="certificates" name="Chứng chỉ hoàn thành" stroke="#52c41a" strokeWidth={3} fillOpacity={1} fill="url(#colorCerts)" />
+                     </AreaChart>
+                   </ResponsiveContainer>
+                 </div>
+               ) : (
+                 <div className="flex-1 flex items-center justify-center">
+                   <Empty description="Đang tải dữ liệu biểu đồ..." />
+                 </div>
+               )}
             </div>
           </div>
         )}
 
-        {activeTab === 'courses' && (
+        {activeTab === 'manage_users' && (
+          <div className="space-y-6 animate-in fade-in duration-500">
+            <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+              <div>
+                <h3 className="text-xl font-black text-[#1b2559]">Quản Lý Người Dùng</h3>
+                <p className="text-[13px] text-gray-500 mt-1">Cấp quyền Quản trị công ty (B2B) hoặc Super Admin</p>
+              </div>
+              <Button
+                type="primary"
+                size="large"
+                onClick={() => { setCreateUserForm({ username: '', email: '', password: '', role: 'ROLE_USER', companyCode: '' }); setIsCreateUserModalOpen(true); }}
+                className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6"
+                icon={<Plus size={18}/>}
+              >
+                Tạo Tài Khoản
+              </Button>
+            </div>
+            
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
+               <div className="p-6">
+                 <div className="mb-6 relative">
+                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18}/>
+                   <input 
+                     type="text" 
+                     placeholder="Tìm kiếm tài khoản (Tên, Email)..." 
+                     className="w-full bg-[#f4f7fe] border-none py-3 pl-12 pr-6 rounded-2xl text-[14px] font-medium focus:ring-2 focus:ring-blue-100 outline-none transition-all"
+                     value={searchUser}
+                     onChange={(e) => setSearchUser(e.target.value)}
+                   />
+                 </div>
+                 <List
+                   itemLayout="horizontal"
+                   dataSource={usersList.filter(u => u.username?.toLowerCase().includes(searchUser.toLowerCase()) || u.email?.toLowerCase().includes(searchUser.toLowerCase()))}
+                   renderItem={(item) => (
+                     <List.Item className="hover:bg-gray-50 transition-colors rounded-xl px-4 my-2 border-b-0 border border-transparent hover:border-blue-50">
+                       <List.Item.Meta
+                         avatar={<Avatar size={48} className="bg-gradient-to-tr from-[#0050b3] to-[#1890ff] text-white shadow-md font-black">{item.username?.[0]?.toUpperCase()}</Avatar>}
+                         title={<span className="font-bold text-[#1b2559] text-base">{item.username}</span>}
+                         description={<span className="text-gray-500">{item.email}</span>}
+                       />
+                       <div className="flex items-center gap-4">
+                          {item.role === 'ROLE_COMPANY_ADMIN' && (
+                            <Select
+                              value={item.company?.id}
+                              onChange={(val) => handleUpdateUserRole(item.id, 'ROLE_COMPANY_ADMIN', val)}
+                              placeholder="Gắn công ty..."
+                              className="w-48 font-bold"
+                              options={companiesList.map(c => ({ value: c.id, label: c.name }))}
+                            />
+                          )}
+                           <Select
+                            value={item.role}
+                            onChange={(val) => {
+                               handleUpdateUserRole(item.id, val, item.company?.id);
+                            }}
+                            className="w-48 font-bold"
+                            options={[
+                               {value: 'ROLE_USER', label: 'Học viên (Cá nhân)'},
+                               {value: 'ROLE_COMPANY_ADMIN', label: 'Quản trị viên công ty'},
+                               {value: 'ROLE_ADMIN', label: 'Super Admin'}
+                            ]}
+                          />
+                          <Button
+                            type="text"
+                            danger={item.status !== 'banned'}
+                            className={item.status === 'banned' ? "text-green-500 font-bold bg-green-50" : "font-bold bg-red-50"}
+                            onClick={() => handleToggleUserStatus(item)}
+                          >
+                             {item.status === 'banned' ? 'Mở Khóa' : 'Khóa'}
+                          </Button>
+                       </div>
+                     </List.Item>
+                   )}
+                   locale={{ emptyText: <Empty description="Chưa có dữ liệu" /> }}
+                 />
+               </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'companies' && (
+          <div className="space-y-6 animate-in fade-in duration-500">
+            <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+              <div>
+                <h3 className="text-xl font-black text-[#1b2559]">Quản Lý Doanh Nghiệp (B2B)</h3>
+                <p className="text-[13px] text-gray-500 mt-1">Danh sách các đối tác doanh nghiệp trên hệ thống</p>
+              </div>
+              <Button type="primary" size="large" onClick={() => { setEditingCompanyId(null); setCompanyForm({name: '', subdomain: ''}); setIsCompanyModalOpen(true); }} className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6">
+                 <Plus size={18} /> Thêm Công Ty
+              </Button>
+            </div>
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
+               <div className="p-6">
+                 <List
+                   itemLayout="horizontal"
+                   dataSource={companiesList}
+                   renderItem={(item) => (
+                     <List.Item className="hover:bg-gray-50 transition-colors rounded-xl px-4 my-2 border-b-0 border border-transparent hover:border-blue-50">
+                       <List.Item.Meta
+                         avatar={<div className="w-12 h-12 rounded-xl bg-blue-50 text-[#0050b3] flex items-center justify-center font-bold text-lg"><LayoutDashboard size={24}/></div>}
+                         title={<span className="font-bold text-[#1b2559] text-base">{item.name}</span>}
+                       />
+                       <div className="flex items-center gap-2">
+                          <Button type="text" className="text-blue-600 font-bold bg-blue-50" onClick={() => { setEditingCompanyId(item.id); setCompanyForm({name: item.name, subdomain: item.subdomain || ''}); setIsCompanyModalOpen(true); }}>Sửa</Button>
+                          <Button type="text" danger className="font-bold bg-red-50" onClick={() => handleDeleteCompany(item.id)}>Xóa</Button>
+                       </div>
+                     </List.Item>
+                   )}
+                   locale={{ emptyText: <Empty description="Chưa có công ty nào" /> }}
+                 />
+               </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'users' && (
+          <div className="space-y-6 animate-in fade-in duration-500">
+            <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+              <div>
+                <h3 className="text-xl font-black text-[#1b2559]">Thống Kê Điểm Số</h3>
+                <p className="text-[13px] text-gray-500 mt-1">Danh sách xếp hạng và điểm số của từng tài khoản trong công ty</p>
+              </div>
+            </div>
+            
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
+               <div className="p-6">
+                 <List
+                   itemLayout="horizontal"
+                   dataSource={companyUserScores}
+                   renderItem={(item, index) => (
+                     <List.Item className="hover:bg-gray-50 transition-colors rounded-xl px-4 my-2 border-b-0 border border-transparent hover:border-blue-50">
+                       <List.Item.Meta
+                         avatar={<div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#0050b3] to-[#1890ff] text-white shadow-md flex items-center justify-center font-black text-lg ring-4 ring-blue-50">{index + 1}</div>}
+                         title={<span className="font-bold text-[#1b2559] text-base">{item.username}</span>}
+                         description={<span className="text-gray-500">{item.email || 'Chưa cập nhật email'}</span>}
+                       />
+                       <div className="flex flex-col items-end gap-1">
+                          <div className="flex items-center gap-2">
+                             <span className="text-xs uppercase tracking-widest text-gray-400 font-bold">Tổng điểm</span>
+                             <span className="text-2xl font-black text-[#0050b3]">{item.totalScore}</span>
+                          </div>
+                          <Tag color="blue" className="rounded-full px-3 py-1 m-0 font-bold border-none bg-blue-50 text-blue-600">
+                             Đã thi {item.quizCount} bài
+                          </Tag>
+                       </div>
+                     </List.Item>
+                   )}
+                   locale={{ emptyText: <Empty description="Chưa có dữ liệu thống kê" /> }}
+                 />
+               </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'courses' && (() => {
+          const filteredCourses = courses.filter(c => c.title.toLowerCase().includes(searchCourse.toLowerCase()));
+          const pageSize = 6;
+          const totalPages = Math.ceil(filteredCourses.length / pageSize);
+          const paginatedCourses = filteredCourses.slice((coursePage - 1) * pageSize, coursePage * pageSize);
+
+          return (
           <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
              <div className="flex justify-between items-center">
-                <div className="flex gap-3">
-                   <button className="px-5 py-2.5 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Filter size={18}/> Lọc cấp độ</button>
-                   <button className="px-5 py-2.5 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Calendar size={18}/> Sắp xếp mới nhất</button>
+                <div className="flex gap-3 items-center">
+                   <div className="relative">
+                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18}/>
+                      <input 
+                        type="text" 
+                        placeholder="Tìm kiếm lộ trình..." 
+                        value={searchCourse}
+                        onChange={(e) => {setSearchCourse(e.target.value); setCoursePage(1);}}
+                        className="w-72 bg-white border border-gray-100 py-3 pl-12 pr-6 rounded-2xl text-[14px] font-bold focus:ring-2 focus:ring-blue-100 outline-none transition-all shadow-sm"
+                      />
+                   </div>
+                   <button className="px-5 py-3 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-2xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Filter size={18}/> Lọc</button>
                 </div>
                 <button 
                   onClick={openNewCourseModal}
@@ -538,7 +974,7 @@ const AdminDashboard = () => {
              </div>
 
              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                {courses.map(course => (
+                {paginatedCourses.map(course => (
                   <div key={course.id} className="bg-white rounded-[32px] p-6 shadow-sm border border-gray-50 flex gap-6 hover:shadow-xl hover:shadow-blue-500/5 transition-all group">
                     <div className="w-40 h-40 bg-gray-100 rounded-[24px] overflow-hidden shrink-0 relative">
                        {course.imageUrl ? (
@@ -573,8 +1009,13 @@ const AdminDashboard = () => {
                   </div>
                 ))}
              </div>
+             {totalPages > 1 && (
+                <div className="flex justify-center mt-8">
+                   <Pagination current={coursePage} total={filteredCourses.length} pageSize={pageSize} onChange={(page) => setCoursePage(page)} />
+                </div>
+             )}
           </div>
-        )}
+        )})()}
 
         {activeTab === 'course_cats' && (
           <div className="space-y-6 animate-in slide-in-from-left-10 duration-500 max-w-[1000px]">
@@ -619,6 +1060,219 @@ const AdminDashboard = () => {
              </div>
           </div>
         )}
+
+        {activeTab === 'onboarding' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500 max-w-[800px]">
+             <div className="bg-white p-8 rounded-[32px] border border-gray-50 shadow-sm">
+                <div className="mb-8 border-b border-gray-50 pb-6">
+                   <h3 className="text-xl font-black text-[#1b2559]">Cấu Hình Khảo Sát Đầu Vào</h3>
+                   <p className="text-[13px] text-[#a3aed1] font-medium mt-1">Thay thế các câu hỏi chung chung bằng các tuỳ chọn đặc thù của riêng doanh nghiệp bạn. Các mục cách nhau bằng dấu phẩy (,).</p>
+                </div>
+                
+                <div className="space-y-6">
+                   <div>
+                      <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Danh sách Vị trí / Công việc</label>
+                      <Input.TextArea 
+                        rows={3} 
+                        value={onboardingConfig.customJobs}
+                        onChange={e => setOnboardingConfig({...onboardingConfig, customJobs: e.target.value})}
+                        placeholder="VD: Thợ hàn xưởng A, Nhân viên KCS, Thợ ráp máy..." 
+                        className="rounded-2xl border-2 font-medium p-4"
+                      />
+                   </div>
+                   <div>
+                      <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Danh sách Kỹ năng cần có</label>
+                      <Input.TextArea 
+                        rows={3} 
+                        value={onboardingConfig.customSkills}
+                        onChange={e => setOnboardingConfig({...onboardingConfig, customSkills: e.target.value})}
+                        placeholder="VD: Quy trình 5S, Vận hành máy CNC, An toàn điện..." 
+                        className="rounded-2xl border-2 font-medium p-4"
+                      />
+                   </div>
+                   <div>
+                      <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Mục tiêu phát triển</label>
+                      <Input.TextArea 
+                        rows={3} 
+                        value={onboardingConfig.customGoals}
+                        onChange={e => setOnboardingConfig({...onboardingConfig, customGoals: e.target.value})}
+                        placeholder="VD: Tăng năng suất chuyền may, Lên bậc thợ, Thi tay nghề giỏi..." 
+                        className="rounded-2xl border-2 font-medium p-4"
+                      />
+                   </div>
+                   <div>
+                      <label className="block text-[12px] font-black text-[#a3aed1] mb-2 uppercase tracking-widest">Lĩnh vực quan tâm (Interests)</label>
+                      <Input.TextArea 
+                        rows={3} 
+                        value={onboardingConfig.customInterests}
+                        onChange={e => setOnboardingConfig({...onboardingConfig, customInterests: e.target.value})}
+                        placeholder="VD: Kỹ thuật mới, Tiếng Anh chuyên ngành, Kỹ năng mềm..." 
+                        className="rounded-2xl border-2 font-medium p-4"
+                      />
+                   </div>
+                   
+                   <Button 
+                     type="primary" 
+                     onClick={handleSaveOnboardingConfig} 
+                     loading={savingOnboarding}
+                     className="w-full mt-4 bg-[#0050b3] h-12 rounded-xl font-black text-lg shadow-lg shadow-blue-200"
+                   >
+                     LƯU CẤU HÌNH
+                   </Button>
+                </div>
+             </div>
+          </div>
+        )}
+        {activeTab === 'enrollments' && (() => {
+          const filtered = enrollments.filter(e => {
+            const q = searchEnrollment.toLowerCase();
+            return !q ||
+              e.user?.username?.toLowerCase().includes(q) ||
+              e.user?.email?.toLowerCase().includes(q) ||
+              e.course?.title?.toLowerCase().includes(q);
+          });
+          return (
+            <div className="space-y-6 animate-in fade-in duration-500">
+              {/* Header */}
+              <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+                <div>
+                  <h3 className="text-xl font-black text-[#1b2559]">Quản Lý Học Viên</h3>
+                  <p className="text-[13px] text-gray-500 mt-1">
+                    Theo dõi tiến độ học tập của từng học viên trong hệ thống
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="relative">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={16}/>
+                    <input
+                      type="text"
+                      placeholder="Tìm theo tên, email, khóa học..."
+                      value={searchEnrollment}
+                      onChange={e => setSearchEnrollment(e.target.value)}
+                      className="w-72 bg-[#f4f7fe] border-none py-2.5 pl-10 pr-4 rounded-2xl text-[13px] font-medium focus:ring-2 focus:ring-blue-100 outline-none"
+                    />
+                  </div>
+                  <button
+                    onClick={fetchEnrollments}
+                    className="p-2.5 bg-[#f4f7fe] text-[#0050b3] rounded-2xl hover:bg-blue-50 transition-colors"
+                    title="Làm mới"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              {/* Stats summary */}
+              <div className="grid grid-cols-3 gap-4">
+                {[
+                  { label: 'Tổng đăng ký', val: enrollments.length, color: 'text-blue-600', bg: 'bg-blue-50', icon: <Users size={20}/> },
+                  { label: 'Đang học (< 100%)', val: enrollments.filter(e => e.progressPercent < 100).length, color: 'text-orange-600', bg: 'bg-orange-50', icon: <BookOpen size={20}/> },
+                  { label: 'Hoàn thành (100%)', val: enrollments.filter(e => e.progressPercent >= 100).length, color: 'text-green-600', bg: 'bg-green-50', icon: <Award size={20}/> },
+                ].map((s, i) => (
+                  <div key={i} className="bg-white p-5 rounded-3xl shadow-sm border border-gray-50 flex items-center gap-4">
+                    <div className={`${s.bg} ${s.color} p-3 rounded-2xl`}>{s.icon}</div>
+                    <div>
+                      <p className="text-[12px] font-bold text-[#a3aed1] uppercase tracking-wider">{s.label}</p>
+                      <p className="text-2xl font-black text-[#1b2559]">{s.val}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Table */}
+              <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
+                {/* Table Header */}
+                <div className="grid grid-cols-[2fr_2.5fr_1.5fr_1fr_1fr] gap-4 px-6 py-4 bg-[#f8f9ff] border-b border-gray-100 text-[11px] font-black uppercase tracking-widest text-[#a3aed1]">
+                  <span>Học viên</span>
+                  <span>Khóa học</span>
+                  <span>Tiến độ</span>
+                  <span>Điểm cao nhất</span>
+                  <span>Ngày đăng ký</span>
+                </div>
+
+                {filtered.length === 0 ? (
+                  <div className="py-20 text-center">
+                    <Empty description={<span className="text-[#a3aed1] font-medium">Chưa có dữ liệu đăng ký</span>} />
+                  </div>
+                ) : filtered.map((en, i) => {
+                  const pct = en.progressPercent ?? 0;
+                  const isFinished = pct >= 100;
+                  const isStuck = pct === 0;
+                  return (
+                    <div
+                      key={en.enrollmentId || i}
+                      className="grid grid-cols-[2fr_2.5fr_1.5fr_1fr_1fr] gap-4 px-6 py-4 items-center border-b border-gray-50 hover:bg-[#f8f9ff] transition-colors"
+                    >
+                      {/* User */}
+                      <div className="flex items-center gap-3">
+                        <Avatar size={40} src={en.user?.avatar} icon={<UserOutlined/>}
+                          className="bg-gradient-to-tr from-[#0050b3] to-[#1890ff] flex-shrink-0"/>
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#1b2559] truncate text-[14px]">{en.user?.username}</div>
+                          <div className="text-[11px] text-[#a3aed1] truncate">{en.user?.email}</div>
+                        </div>
+                      </div>
+
+                      {/* Course */}
+                      <div className="flex items-center gap-3">
+                        {en.course?.imageUrl ? (
+                          <img src={en.course.imageUrl} alt="" className="w-10 h-10 rounded-xl object-cover flex-shrink-0"/>
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center flex-shrink-0">
+                            <BookOpen size={18} className="text-[#0050b3]"/>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#1b2559] truncate text-[13px]">{en.course?.title}</div>
+                          <span className="text-[10px] bg-blue-50 text-[#0050b3] px-2 py-0.5 rounded-full font-bold">
+                            {en.course?.category}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Progress */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className={`text-[12px] font-black ${isFinished ? 'text-green-600' : isStuck ? 'text-red-500' : 'text-orange-500'}`}>
+                            {pct}%
+                          </span>
+                          <span className="text-[10px] text-[#a3aed1]">{en.completedLessons}/{en.totalLessons} bài</span>
+                        </div>
+                        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${isFinished ? 'bg-green-500' : isStuck ? 'bg-red-400' : 'bg-gradient-to-r from-[#0050b3] to-[#1890ff]'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Best Score */}
+                      <div className="text-center">
+                        {en.bestScore != null ? (
+                          <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[13px] font-black ${
+                            en.bestScore >= 80 ? 'bg-green-50 text-green-600' :
+                            en.bestScore >= 50 ? 'bg-orange-50 text-orange-600' :
+                            'bg-red-50 text-red-500'
+                          }`}>
+                            {en.bestScore.toFixed(0)}/100
+                          </span>
+                        ) : (
+                          <span className="text-[12px] text-[#a3aed1] font-medium">Chưa thi</span>
+                        )}
+                      </div>
+
+                      {/* Enrolled At */}
+                      <div className="text-[12px] text-[#a3aed1] font-medium">
+                        {en.enrolledAt ? new Date(en.enrolledAt).toLocaleDateString('vi-VN') : '—'}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {activeTab === 'chat' && (
           <div className="bg-white rounded-[32px] border border-gray-50 shadow-sm overflow-hidden flex h-[calc(100vh-220px)] animate-in fade-in duration-500">
             {/* Conversations List */}
@@ -665,17 +1319,53 @@ const AdminDashboard = () => {
                     </div>
                   </div>
                   
-                  <div className="flex-1 overflow-y-auto p-8 space-y-4">
+                  <div className="flex-1 overflow-y-auto p-8 space-y-5">
                     {chatMessages.map((msg, idx) => {
                       const isMe = msg.isMine || msg.sender?.id !== selectedUser.id;
-                      return (
-                        <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                          <div className={`max-w-[70%] p-4 rounded-2xl shadow-sm ${isMe ? 'bg-[#0050b3] text-white rounded-tr-none' : 'bg-white text-[#1b2559] rounded-tl-none border border-gray-100'}`}>
-                            <p className="text-[14px] leading-relaxed">{msg.content}</p>
-                            <span className={`text-[10px] mt-1 block opacity-60 ${isMe ? 'text-right' : 'text-left'}`}>
-                              {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
+                      const isLast = idx === chatMessages.length - 1;
+                      const isRecalled = msg.recalled || msg.isRecalled;
+
+                      if (isRecalled) {
+                        return (
+                          <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                            <div className="max-w-[70%] p-3 px-5 rounded-2xl border border-dashed border-gray-200 text-gray-400 italic text-[13px] bg-gray-50/50">
+                               🚫 Tin nhắn đã được thu hồi
+                            </div>
                           </div>
+                        );
+                      }
+
+                      return (
+                        <div key={idx} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                          <div className="group relative flex items-center gap-2 max-w-[75%]">
+                            {/* Recall button for Admin's own messages */}
+                            {isMe && (
+                                <button 
+                                  onClick={() => handleRecallAdminMessage(msg.id)}
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-2 text-red-400 hover:bg-red-50 rounded-lg"
+                                  title="Thu hồi tin nhắn"
+                                >
+                                  <UndoOutlined size={14} />
+                                </button>
+                            )}
+                            
+                            <div className={`p-4 rounded-2xl shadow-sm ${isMe ? 'bg-[#0050b3] text-white rounded-tr-none' : 'bg-white text-[#1b2559] rounded-tl-none border border-gray-100'}`}>
+                              <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                              <span className={`text-[10px] mt-1 block opacity-60 ${isMe ? 'text-right' : 'text-left'}`}>
+                                {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            </div>
+                          </div>
+                          
+                          {/* Read status for admin's last message */}
+                          {isMe && isLast && (
+                            <div className="flex items-center gap-1 mt-1 mr-1">
+                               <span className={`text-[10px] font-bold ${(msg.read || msg.isRead) ? 'text-blue-500' : 'text-gray-400'}`}>
+                                  {(msg.read || msg.isRead) ? 'Đã xem' : 'Đã gửi'}
+                               </span>
+                               {(msg.read || msg.isRead) ? <CheckOutlined className="text-blue-500 text-[10px]"/> : <CheckOutlined className="text-gray-400 text-[10px]"/>}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1149,6 +1839,169 @@ const AdminDashboard = () => {
                  />
               </Col>
            </Row>
+        </div>
+      </Modal>
+
+      {/* COMPANY MODAL */}
+      <Modal
+        title={<span className="text-xl font-black text-[#1b2559]">{editingCompanyId ? 'Cập Nhật Công Ty' : 'Thêm Công Ty Mới'}</span>}
+        open={isCompanyModalOpen}
+        onCancel={() => setIsCompanyModalOpen(false)}
+        onOk={handleSaveCompany}
+        okText="Lưu lại"
+        cancelText="Hủy"
+      >
+         <div className="py-4 space-y-5">
+            <div>
+              <label className="block text-sm font-bold text-[#2b3674] mb-2">Tên công ty *</label>
+              <Input
+                value={companyForm.name}
+                onChange={(e) => setCompanyForm({...companyForm, name: e.target.value})}
+                placeholder="Nhập tên doanh nghiệp..."
+                size="large"
+                className="rounded-xl font-medium"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-[#2b3674] mb-1">Mã Công Ty (Tùy chọn)</label>
+              <p className="text-[11px] text-[#a3aed1] mb-2 font-medium">
+                {editingCompanyId
+                  ? 'Bỏ trống nếu muốn giữ mã hiện tại. User dùng mã này để đăng kí vào công ty.'
+                  : 'Nếu bỏ trống, hệ thống sẽ tự tạo mã duy nhất. Chỉ dùng chữ thường và số.'}
+              </p>
+              <Input
+                value={companyForm.subdomain}
+                onChange={(e) => setCompanyForm({...companyForm, subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '')})}
+                placeholder="VD: congtyabc, nhamay01..."
+                size="large"
+                className="rounded-xl font-medium font-mono tracking-widest"
+                prefix={<span className="text-[#a3aed1] font-bold text-xs">CODE:</span>}
+                maxLength={20}
+              />
+            </div>
+            {editingCompanyId && companyForm.subdomain && (
+              <div className="p-4 bg-blue-50 rounded-2xl flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-black text-[#0050b3] uppercase tracking-widest mb-1">Mã hiện tại</p>
+                  <span className="text-[18px] font-black text-[#1b2559] tracking-[0.2em]">{companyForm.subdomain}</span>
+                </div>
+                <button
+                  onClick={() => { navigator.clipboard.writeText(companyForm.subdomain); message.success('Đã sao chép!'); }}
+                  className="flex items-center gap-2 bg-white text-[#0050b3] px-4 py-2 rounded-xl font-bold text-[12px] hover:shadow-md transition-all border border-blue-100"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                  Sao chép
+                </button>
+              </div>
+            )}
+         </div>
+      </Modal>
+
+      {/* CREATE USER MODAL */}
+      <Modal
+        title={
+          <div className="flex items-center gap-3 py-3 px-1">
+            <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-[#0050b3]">
+              <Users size={20}/>
+            </div>
+            <div>
+              <div className="text-lg font-black text-[#1b2559]">Tạo Tài Khoản Mới</div>
+              <div className="text-[12px] text-[#a3aed1] font-medium">Tạo tài khoản trực tiếp từ Dashboard</div>
+            </div>
+          </div>
+        }
+        open={isCreateUserModalOpen}
+        onCancel={() => setIsCreateUserModalOpen(false)}
+        footer={[
+          <Button key="cancel" onClick={() => setIsCreateUserModalOpen(false)} className="rounded-xl px-8 h-11 font-bold border-2">Hủy</Button>,
+          <Button key="save" type="primary" loading={savingUser} onClick={handleCreateUser} className="rounded-xl px-8 h-11 font-black bg-[#0050b3] shadow-lg shadow-blue-200">
+            Tạo Tài Khoản
+          </Button>
+        ]}
+        width={520}
+        destroyOnHidden
+      >
+        <div className="py-2 space-y-4">
+          {/* Username */}
+          <div>
+            <label className="block text-[12px] font-black text-[#a3aed1] mb-1.5 uppercase tracking-widest">Tên đăng nhập *</label>
+            <Input
+              size="large"
+              value={createUserForm.username}
+              onChange={e => setCreateUserForm({...createUserForm, username: e.target.value})}
+              placeholder="vd: nguyen_van_a"
+              className="rounded-xl font-medium"
+            />
+          </div>
+          {/* Email */}
+          <div>
+            <label className="block text-[12px] font-black text-[#a3aed1] mb-1.5 uppercase tracking-widest">Email *</label>
+            <Input
+              size="large"
+              type="email"
+              value={createUserForm.email}
+              onChange={e => setCreateUserForm({...createUserForm, email: e.target.value})}
+              placeholder="email@congty.com"
+              className="rounded-xl font-medium"
+            />
+          </div>
+          {/* Password */}
+          <div>
+            <label className="block text-[12px] font-black text-[#a3aed1] mb-1.5 uppercase tracking-widest">Mật khẩu *</label>
+            <Input.Password
+              size="large"
+              value={createUserForm.password}
+              onChange={e => setCreateUserForm({...createUserForm, password: e.target.value})}
+              placeholder="Ít nhất 6 ký tự"
+              className="rounded-xl font-medium"
+            />
+          </div>
+          {/* Role */}
+          <div>
+            <label className="block text-[12px] font-black text-[#a3aed1] mb-1.5 uppercase tracking-widest">Vai trò</label>
+            <Select
+              size="large"
+              className="w-full font-bold"
+              value={createUserForm.role}
+              onChange={val => setCreateUserForm({...createUserForm, role: val, companyCode: ''})}
+              options={[
+                { value: 'ROLE_USER', label: '👤 Học viên (Cá nhân — B2C)' },
+                { value: 'ROLE_COMPANY_USER', label: '🏢 Học viên Công ty (B2B)' },
+                { value: 'ROLE_COMPANY_ADMIN', label: '⚙️ Quản trị viên Công ty' },
+                { value: 'ROLE_ADMIN', label: '🛡️ Super Admin' },
+              ]}
+            />
+          </div>
+          {/* Company code — hiện nếu là B2B user hoặc company admin */}
+          {(createUserForm.role === 'ROLE_COMPANY_USER' || createUserForm.role === 'ROLE_COMPANY_ADMIN') && (
+            <div>
+              <label className="block text-[12px] font-black text-[#a3aed1] mb-1.5 uppercase tracking-widest">Mã Công Ty</label>
+              <Select
+                size="large"
+                className="w-full font-bold"
+                value={createUserForm.companyCode || undefined}
+                onChange={val => setCreateUserForm({...createUserForm, companyCode: val})}
+                placeholder="Chọn công ty..."
+                showSearch
+                filterOption={(input, option) => option.label.toLowerCase().includes(input.toLowerCase())}
+                options={companiesList.filter(c => c.subdomain).map(c => ({
+                  value: c.subdomain,
+                  label: `${c.name} (${c.subdomain})`
+                }))}
+              />
+              {createUserForm.companyCode && (
+                <p className="text-[11px] text-green-600 font-bold mt-1.5">
+                  ✓ Tài khoản sẽ được gắn vào: <span className="bg-green-50 px-2 py-0.5 rounded-lg">{companiesList.find(c => c.subdomain === createUserForm.companyCode)?.name}</span>
+                </p>
+              )}
+            </div>
+          )}
+          {/* Info box */}
+          <div className="p-4 bg-[#f4f7fe] rounded-2xl">
+            <p className="text-[12px] text-[#a3aed1] font-medium leading-relaxed">
+              💡 Tài khoản được tạo sẽ có thể đăng nhập ngay. Bạn có thể thay đổi vai trò và công ty sau trong danh sách người dùng.
+            </p>
+          </div>
         </div>
       </Modal>
 

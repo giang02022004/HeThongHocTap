@@ -40,11 +40,17 @@ public class ChatController {
         
         String content = payload.get("content");
         String recipientIdStr = payload.get("recipientId");
+        Long companyId = userDetails.getCompanyId();
         
         if (recipientIdStr == null || recipientIdStr.equals("admin")) {
             ChatMessage message = new ChatMessage(sender, null, content);
             chatMessageRepository.save(message);
-            messagingTemplate.convertAndSend("/topic/admin.messages", new ChatMessageDTO(message));
+            // Route to company-specific channel or public channel
+            if (companyId != null) {
+                messagingTemplate.convertAndSend("/topic/company." + companyId + ".messages", new ChatMessageDTO(message));
+            } else {
+                messagingTemplate.convertAndSend("/topic/admin.messages", new ChatMessageDTO(message));
+            }
         } else {
             Long recipientId = Long.parseLong(recipientIdStr);
             User recipient = userRepository.findById(recipientId).orElseThrow();
@@ -66,11 +72,17 @@ public class ChatController {
 
         String content = payload.get("content");
         String recipientIdStr = payload.get("recipientId");
+        Long companyId = userDetails.getCompanyId();
 
         if (recipientIdStr == null || recipientIdStr.equals("admin")) {
             ChatMessage message = new ChatMessage(sender, null, content);
             chatMessageRepository.save(message);
-            messagingTemplate.convertAndSend("/topic/admin.messages", new ChatMessageDTO(message));
+            // Route to company-specific channel or public channel
+            if (companyId != null) {
+                messagingTemplate.convertAndSend("/topic/company." + companyId + ".messages", new ChatMessageDTO(message));
+            } else {
+                messagingTemplate.convertAndSend("/topic/admin.messages", new ChatMessageDTO(message));
+            }
         } else {
             Long recipientId = Long.parseLong(recipientIdStr);
             User recipient = userRepository.findById(recipientId).orElseThrow();
@@ -95,6 +107,17 @@ public class ChatController {
             history = chatMessageRepository.findUserAdminConversation(currentUser.getId());
         } else {
             User withUser = userRepository.findById(Long.parseLong(withUserId)).orElseThrow();
+            if (currentUser.getRole().equals("ROLE_COMPANY_ADMIN")) {
+                Long adminComp = currentUser.getCompany() != null ? currentUser.getCompany().getId() : null;
+                Long userComp = withUser.getCompany() != null ? withUser.getCompany().getId() : null;
+                if (adminComp == null || !adminComp.equals(userComp)) {
+                    return ResponseEntity.status(403).body(Map.of("error", "Unauthorized access to chat history"));
+                }
+            } else if (currentUser.getRole().equals("ROLE_ADMIN")) {
+                if (withUser.getCompany() != null) {
+                    return ResponseEntity.status(403).body(Map.of("error", "Super Admin cannot view private company chats"));
+                }
+            }
             history = chatMessageRepository.findUserAdminConversation(withUser.getId());
         }
         List<ChatMessageDTO> dtos = history.stream().map(ChatMessageDTO::new).collect(Collectors.toList());
@@ -102,9 +125,22 @@ public class ChatController {
     }
 
     @GetMapping("/api/chat/admin/conversations")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> getAdminConversations() {
-        List<User> users = chatMessageRepository.findUsersWhoMessagedAdmin();
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public ResponseEntity<?> getAdminConversations(Authentication authentication) {
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        User currentUser = userRepository.findById(userDetails.getId()).orElseThrow();
+        
+        List<User> users;
+        if (currentUser.getRole().equals("ROLE_COMPANY_ADMIN")) {
+            Long companyId = currentUser.getCompany() != null ? currentUser.getCompany().getId() : null;
+            if (companyId != null) {
+                users = chatMessageRepository.findUsersWhoMessagedAdminByCompanyId(companyId);
+            } else {
+                users = java.util.Collections.emptyList();
+            }
+        } else {
+            users = chatMessageRepository.findUsersWhoMessagedAdmin();
+        }
         return ResponseEntity.ok(users);
     }
 

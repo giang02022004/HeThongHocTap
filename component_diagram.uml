@@ -1,0 +1,90 @@
+@startuml
+title Component Diagram — Hệ Thống Học Tập Thông Minh (SmartLearn)
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 12
+skinparam backgroundColor #F8FAFF
+skinparam roundCorner 10
+skinparam componentStyle uml2
+
+skinparam package {
+    BackgroundColor #EEF2FF
+    BorderColor #5C6BC0
+    BorderThickness 2
+    FontColor #1A237E
+    FontStyle bold
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #5C6BC0
+    BorderThickness 1.5
+    FontColor #1A237E
+}
+
+' ================================================================
+' FRONTEND (React App)
+' ================================================================
+package "Frontend (ReactJS Client)" as FE {
+    component "Auth & Profile Module\n(Login, Register, Onboarding, Profile)" as FE_Auth
+    component "Learning & Practice Module\n(Lessons, Videos, Quizzes, Progress)" as FE_Learn
+    component "AI Assistant UI\n(Roadmap Viewer, AI Chat Widget)" as FE_AI
+    component "Admin Management Module\n(Company, User & Course Admin)" as FE_Admin
+    component "API Gateway Client\n(Axios / REST & WebSocket Client)" as FE_Client
+    
+    FE_Auth --> FE_Client
+    FE_Learn --> FE_Client
+    FE_AI --> FE_Client
+    FE_Admin --> FE_Client
+}
+
+' ================================================================
+' BACKEND (Spring Boot)
+' ================================================================
+package "Backend (Spring Boot App)" as BE {
+    component "Security & Access Controller\n(CORS, JWT Filter, Tenant Filter)" as BE_Sec
+    component "Application Controllers\n(Auth, Course, Progress, User, Admin APIs)" as BE_Ctrl
+    component "Business Service Layer\n(CourseSvc, ProgressSvc, ReminderSvc)" as BE_Svc
+    component "AI Integration Client\n(FastAPI Client Proxy)" as BE_AIClient
+    component "Database Access Layer\n(JPA Repositories)" as BE_Repo
+
+    BE_Sec --> BE_Ctrl
+    BE_Ctrl --> BE_Svc
+    BE_Svc --> BE_Repo
+    BE_Svc --> BE_AIClient
+}
+
+' ================================================================
+' AI SERVICE (FastAPI)
+' ================================================================
+package "AI Service (FastAPI App)" as AI {
+    component "AI API Endpoints\n(POST API Services)" as AI_APIs
+    component "Smart Recommendation Engine\n(Hybrid 3-Layer + MLP Model)" as AI_RecEngine
+    component "Local LLM Integrator\n(Ollama API Client)" as AI_LLMClient
+    component "Face Verification System\n(InsightFace / OpenCV LBPH)" as AI_FaceSystem
+
+    AI_APIs --> AI_RecEngine
+    AI_APIs --> AI_LLMClient
+    AI_APIs --> AI_FaceSystem
+}
+
+' ================================================================
+' EXTERNAL SYSTEMS
+' ================================================================
+database "MySQL Database" as DB
+database "Cloudinary CDN\n(Media Storage)" as Cloudinary
+component "Ollama Service\n(Llama 3 Local LLM)" as Ollama
+component "SMTP Mail Server" as SMTP
+
+' Connections
+FE_Client --> BE_Sec : REST / WebSocket
+BE_AIClient --> AI_APIs : HTTP API
+BE_Repo --> DB : JDBC/JPA
+BE_Svc --> Cloudinary : Media Upload
+BE_Svc --> SMTP : Email Alerts
+AI_LLMClient --> Ollama : API Call
+
+' Layout alignment
+FE -[hidden]d-> BE
+BE -[hidden]d-> AI
+
+@enduml

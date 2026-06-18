@@ -1,0 +1,36 @@
+@startuml
+title Sơ đồ tuần tự: Trò chuyện Trợ lý AI (Mức thiết kế tổng quan)
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Dịch vụ AI" as AI
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Gửi câu hỏi / tin nhắn
+activate FE
+FE -> BE : Chuyển tiếp tin nhắn
+activate BE
+
+BE -> DB : Lấy thông tin người học & ngữ cảnh khóa học
+activate DB
+DB --> BE : Trả về dữ liệu ngữ cảnh
+deactivate DB
+
+BE -> AI : Gửi tin nhắn kèm ngữ cảnh hệ thống
+activate AI
+
+AI -> AI : Phân tích ý định & tìm khóa học phù hợp
+AI --> BE : Trả về câu trả lời của Trợ lý AI
+deactivate AI
+
+BE -> DB : Lưu trữ lịch sử đoạn chat
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+BE --> FE : Gửi phản hồi
+deactivate BE
+
+FE --> User : Hiển thị câu trả lời
+deactivate FE
+@enduml

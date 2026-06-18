@@ -1,0 +1,112 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam linetype ortho
+
+actor "Khách vãng lai (Guest)" as Guest
+actor "Học viên (Worker/User)" as User
+actor "Quản lý (Company Admin)" as CompanyAdmin
+actor "Quản trị Hệ thống (System Admin)" as SystemAdmin
+actor "Hệ thống AI" as AI
+
+' ==========================================
+' KẾ THỪA ACTOR (Phân quyền người dùng)
+' ==========================================
+' Học viên kế thừa Khách (phải đăng nhập mới thành Học viên)
+Guest <|-- User
+' Quản lý Công ty có mọi quyền học tập của Học viên
+User <|-- CompanyAdmin
+' Quản trị Hệ thống có mọi quyền của Quản lý Công ty
+CompanyAdmin <|-- SystemAdmin
+
+rectangle "Hệ Thống Học Tập Suốt Đời (CreativeQuiz)" {
+  
+  package "Quản lý Tài khoản & Xác thực" {
+    usecase "Đăng nhập / Đăng ký" as UC_Auth
+    usecase "Cập nhật hồ sơ cá nhân" as UC_Profile
+    usecase "Quản lý tài khoản (Users)" as UC_ManageUsers
+  }
+  
+  package "Học tập & Đánh giá" {
+    usecase "Xem danh sách khóa học" as UC_ViewCourses
+    usecase "Đăng ký khóa học" as UC_Enroll
+    usecase "Học bài (Video, Đọc tài liệu)" as UC_Study
+    usecase "Làm bài kiểm tra (Quiz)" as UC_TakeQuiz
+    usecase "Lưu nháp bài thi" as UC_DraftQuiz
+    usecase "Xem lịch sử làm bài" as UC_QuizHistory
+    usecase "Nhận chứng chỉ hoàn thành" as UC_Certificate
+    usecase "Xem bảng xếp hạng" as UC_Leaderboard
+    usecase "Nhận nhắc nhở học tập" as UC_Reminder
+    usecase "Xác thực khuôn mặt" as UC_FaceAuth
+  }
+
+  package "Tương tác AI" {
+    usecase "Trò chuyện với AI" as UC_Chatbot
+    usecase "Tạo lộ trình học tập" as UC_AIRoadmap
+  }
+
+  package "Giao tiếp & Cộng tác" {
+    usecase "Trò chuyện trực tuyến" as UC_RealtimeChat
+  }
+
+  package "Quản lý Hệ thống (Admin)" {
+    usecase "Quản lý Khóa học & Bài học" as UC_ManageCourses
+    usecase "Quản lý Danh mục" as UC_ManageCategories
+    usecase "Quản lý Công ty" as UC_ManageCompanies
+    usecase "Theo dõi tiến độ" as UC_TrackProgress
+    usecase "Xem Dashboard tổng quan" as UC_Dashboard
+  }
+}
+
+' Ghi chú để giải thích quy trình đăng nhập
+note "Điều kiện tiên quyết:\nBắt buộc phải Đăng nhập\nđể thực hiện các chức năng\ncủa Học viên/Quản lý" as N1
+UC_Auth .. N1
+
+' ==========================================
+' KHÁCH (Guest)
+' ==========================================
+Guest --> UC_Auth
+
+' ==========================================
+' HỌC VIÊN (Đã đăng nhập)
+' ==========================================
+User --> UC_Profile
+User --> UC_ViewCourses
+User --> UC_Enroll
+User --> UC_Study
+User --> UC_TakeQuiz
+User --> UC_DraftQuiz
+User --> UC_QuizHistory
+User --> UC_Certificate
+User --> UC_Leaderboard
+User --> UC_Reminder
+User --> UC_Chatbot
+User --> UC_AIRoadmap
+User --> UC_RealtimeChat
+
+' Include & Extend relationships
+UC_TakeQuiz .down.> UC_FaceAuth : <<include>>
+UC_Study .down.> UC_FaceAuth : <<extend>>
+
+' ==========================================
+' QUẢN LÝ (Kế thừa)
+' ==========================================
+CompanyAdmin --> UC_TrackProgress
+CompanyAdmin --> UC_ManageUsers
+CompanyAdmin --> UC_Dashboard
+
+' ==========================================
+' QUẢN TRỊ HỆ THỐNG (Kế thừa)
+' ==========================================
+SystemAdmin --> UC_ManageCourses
+SystemAdmin --> UC_ManageCategories
+SystemAdmin --> UC_ManageCompanies
+
+' ==========================================
+' HỆ THỐNG AI (Bên phải)
+' ==========================================
+UC_FaceAuth <-- AI
+UC_Chatbot <-- AI
+UC_AIRoadmap <-- AI
+
+@enduml

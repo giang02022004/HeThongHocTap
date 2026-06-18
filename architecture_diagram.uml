@@ -1,0 +1,72 @@
+@startuml
+title Sơ đồ Kiến trúc Triển khai Hệ thống (Deployment & Architecture Diagram)
+
+!define RECTANGLE rectangle
+!define DATABASE database
+!define CLOUD cloud
+!define NODE node
+
+' Định dạng
+skinparam nodesep 50
+skinparam ranksep 50
+skinparam componentStyle uml2
+skinparam node {
+    BackgroundColor White
+    BorderColor Black
+}
+
+actor "Công nhân\n(Smartphone 3G/4G)" as Worker
+actor "Tình nguyện viên / NGO Admin\n(Laptop/PC)" as Admin
+
+CLOUD "Mạng Internet" as Internet
+
+NODE "Tầng Giao diện (Client Tier)" {
+  component "Mobile Web App\n(Giao diện Tối giản)" as MobileApp
+  component "Admin Dashboard\n(Quản trị hệ thống)" as WebApp
+}
+
+NODE "Cổng kết nối (API Gateway)" {
+  component "Nginx / Reverse Proxy" as Gateway
+}
+
+NODE "Tầng Xử lý Nghiệp vụ (Application Tier)" {
+  NODE "Core LMS Service" {
+    component "Spring Boot Backend\n(Quản lý Khóa học, User)" as SpringBoot
+  }
+  
+  NODE "AI & Vision Service" {
+    component "Python FastAPI\n(Chatbot, GenQuiz, FaceVerify)" as PythonAI
+  }
+}
+
+NODE "Tầng Dữ liệu (Data Tier)" {
+  DATABASE "Cơ sở dữ liệu Quan hệ\n(MySQL)" as MySQL
+  DATABASE "Bộ nhớ đệm (Cache)\n(Redis)" as Redis
+  DATABASE "Lưu trữ File (Storage)\n(S3 / Cục bộ)" as Storage
+}
+
+' Kết nối Client
+Worker =up=> Internet : 3G/4G
+Admin =up=> Internet : Wi-Fi/LAN
+
+Internet =down=> MobileApp
+Internet =down=> WebApp
+
+' Kết nối tới Gateway
+MobileApp ==down==> Gateway : HTTPS / API
+WebApp ==down==> Gateway : HTTPS / API
+
+' Định tuyến
+Gateway ==down==> SpringBoot : REST API
+Gateway ==down==> PythonAI : AI Requests
+
+' Giao tiếp nội bộ Backend
+SpringBoot <-left-> PythonAI : Internal API
+
+' Giao tiếp Database
+SpringBoot ==down==> MySQL : Đọc/Ghi CSDL
+SpringBoot ==down==> Redis : Tối ưu tốc độ (Cache)
+SpringBoot ==down==> Storage : Truyền phát Video / PDF
+
+PythonAI ==down==> Storage : Xử lý Ảnh khuôn mặt / Đọc PDF
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+title Sơ đồ Hoạt động: Quy trình Onboarding cho Học viên mới (Swimlane)
+
+|Người học|
+start
+:Đăng ký tài khoản;
+:Đăng nhập lần đầu tiên;
+
+|Hệ thống|
+:Kiểm tra trạng thái tài khoản;
+if (Là tài khoản mới?) then (Đúng)
+  :Chuyển hướng đến màn hình Khảo sát;
+  
+  |Người học|
+  :Nhập sở thích, mục tiêu học tập\n(Khảo sát AI);
+  
+  |Hệ thống|
+  :AI phân tích mục tiêu;
+  :Xây dựng Lộ trình cá nhân hóa;
+  :Lưu lộ trình vào hồ sơ;
+  
+  :Yêu cầu thiết lập bảo mật;
+  
+  |Người học|
+  :Bật Camera chụp ảnh khuôn mặt;
+  
+  |Hệ thống|
+  :Lưu ảnh khuôn mặt làm gốc;
+  :Đánh dấu hoàn tất Onboarding;
+  :Chuyển vào Trang chủ (Dashboard);
+else (Không)
+  :Chuyển thẳng vào Trang chủ;
+endif
+
+|Người học|
+:Bắt đầu học tập;
+stop
+@enduml

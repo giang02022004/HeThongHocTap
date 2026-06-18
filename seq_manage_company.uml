@@ -1,0 +1,24 @@
+@startuml
+title Sơ đồ tuần tự: Quản lý doanh nghiệp đối tác
+
+actor "Quản trị Hệ thống" as SysAdmin
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+SysAdmin -> FE : Nhập thông tin doanh nghiệp mới (Tên, Tên miền phụ, Logo)
+activate FE
+FE -> BE : Gửi dữ liệu khởi tạo doanh nghiệp
+activate BE
+
+BE -> DB : Lưu bản ghi Doanh nghiệp (Company)
+activate DB
+DB --> BE : Trả về ID doanh nghiệp và Xác nhận lưu thành công
+deactivate DB
+
+BE -> BE : Cấu hình không gian dữ liệu riêng
+BE --> FE : Thông báo tạo doanh nghiệp thành công
+deactivate BE
+FE --> SysAdmin : Hiển thị danh sách doanh nghiệp mới
+deactivate FE
+@enduml

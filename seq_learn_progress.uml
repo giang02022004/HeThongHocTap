@@ -1,0 +1,32 @@
+@startuml
+title Sơ đồ tuần tự: Xem bài học & Cập nhật tiến độ
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Chọn Xem video / Đọc tài liệu
+activate FE
+FE -> BE : Yêu cầu nội dung bài học
+activate BE
+BE -> DB : Truy vấn dữ liệu Video/Văn bản
+activate DB
+DB --> BE : Trả về nội dung
+deactivate DB
+BE --> FE : Truyền luồng dữ liệu (Stream)
+deactivate BE
+FE --> User : Hiển thị bài giảng
+
+User -> FE : Xem xong bài (Click Hoàn thành)
+FE -> BE : Yêu cầu cập nhật tiến độ
+activate BE
+BE -> DB : Lưu bản ghi LearningProgress
+activate DB
+DB --> BE : Xác nhận lưu thành công
+deactivate DB
+BE --> FE : Trả về trạng thái tiến độ mới (Ví dụ: 10%)
+deactivate BE
+FE --> User : Cập nhật thanh tiến độ trên giao diện
+deactivate FE
+@enduml

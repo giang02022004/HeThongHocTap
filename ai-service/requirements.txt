@@ -7,3 +7,7 @@ python-dotenv
 requests
 mysql-connector-python
 scikit-learn
+insightface
+onnxruntime
+python-multipart
+google-generativeai

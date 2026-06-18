@@ -65,6 +65,8 @@ public class UserController {
                     u.put("avatar", user.getAvatar());
                     u.put("interests", user.getInterests());
                     u.put("skills", user.getSkills());
+                    u.put("faceImage", user.getFaceImage());
+                    u.put("ageGroup", user.getAgeGroup());
                     return ResponseEntity.ok((Object) u);
                 })
                 .orElse(ResponseEntity.status(404).body("Không tìm thấy người dùng!"));
@@ -88,6 +90,8 @@ public class UserController {
             response.put("level", user.getLevel());
             response.put("avatar", user.getAvatar());
             response.put("interests", user.getInterests());
+            response.put("skills", user.getSkills());
+            response.put("ageGroup", user.getAgeGroup());
             response.put("message", "Cập nhật thành công!");
             
             return ResponseEntity.ok(response);

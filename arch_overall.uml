@@ -1,0 +1,179 @@
+@startuml
+title Sơ Đồ Kiến Trúc Tổng Thể — Hệ Thống Học Tập Thông Minh
+
+!define ICON_USER actor
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 12
+skinparam backgroundColor #F0F4FA
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam componentStyle uml2
+skinparam roundCorner 12
+
+skinparam node {
+    BackgroundColor #FFFFFF
+    BorderColor #3A6BC4
+    BorderThickness 2
+    FontColor #1A3A5C
+    FontStyle bold
+    FontSize 13
+}
+skinparam component {
+    BackgroundColor #DDEEFF
+    BorderColor #3A6BC4
+    BorderThickness 1.5
+    FontColor #1A3A5C
+    FontSize 12
+}
+skinparam database {
+    BackgroundColor #FEF3E9
+    BorderColor #E07B39
+    BorderThickness 2
+    FontColor #6B2D00
+    FontSize 12
+}
+skinparam cloud {
+    BackgroundColor #E8F5E9
+    BorderColor #388E3C
+    BorderThickness 2
+    FontColor #1B5E20
+    FontSize 12
+}
+skinparam ArrowColor #3A6BC4
+skinparam ArrowThickness 1.8
+
+' ===================== ACTORS =====================
+actor "👨‍🎓 Học Viên\n(Trình duyệt / Mobile)" as Student
+actor "👩‍🏫 Giảng Viên\n(Trình duyệt)" as Instructor
+actor "🏢 Admin Công Ty\n(Trình duyệt)" as CompanyAdmin
+actor "🛡️ Quản Trị Viên\n(Dashboard)" as SysAdmin
+
+' ===================== CLIENT TIER =====================
+node "📱 CLIENT TIER" {
+    component "React + Vite SPA\nPort 5173\n(Ant Design · TailwindCSS\nFramer Motion · Recharts)" as ReactApp
+    component "Capacitor\nAndroid/PWA\nWrapper" as Capacitor
+    component "Stomp.js / SockJS\nWebSocket Client" as StompClient
+}
+
+' ===================== INTERNET =====================
+cloud "🌐 Internet / Mạng LAN\n(HTTPS / WSS)" as Internet
+
+' ===================== GATEWAY =====================
+node "🔀 API GATEWAY\nNginx Reverse Proxy" as NginxGW {
+    component "HTTPS :443\nLoad Balancing\nSSL Termination\nStatic File Serve" as Nginx
+}
+
+' ===================== SPRING BOOT =====================
+node "🍃 CORE LMS SERVICE\nSpring Boot 3.2 · Java 17\nPort 8080" as SpringNode {
+
+    node "Security Layer" as SecLayer {
+        component "JWT Auth Filter\nBCrypt Encoder\nRole RBAC\nRate Limit AOP" as SecComp
+    }
+
+    node "API Controllers" as CtrlLayer {
+        component "AuthController\n/api/auth/**" as AuthCtrl
+        component "CourseController\n/api/courses/**" as CourseCtrl
+        component "ProgressController\n/api/progress/**" as ProgressCtrl
+        component "AiController\n/api/ai/**" as AiCtrl
+        component "CompanyController\n/api/company/**" as CompanyCtrl
+        component "ChatController\n/ws/** (WebSocket)" as ChatCtrl
+        component "UserController\n/api/users/**" as UserCtrl
+        component "EnrollmentController\nDashboardController\nFaceAttendanceController" as OtherCtrl
+    }
+
+    node "Business Services" as SvcLayer {
+        component "CourseService\nProgressService\nUserService" as CoreSvc
+        component "AiService\nRecommendationService\nOllamaService" as AiSvc
+        component "ReminderService\nCloudinaryService\nAiServiceClient" as SupportSvc
+    }
+
+    node "Data Access Layer" as DalLayer {
+        component "Spring Data JPA\nRepositories\n(17 Repos)" as JpaRepos
+    }
+}
+
+' ===================== AI SERVICE =====================
+node "🤖 AI SERVICE\nPython FastAPI · Port 8000\nOllama + OpenCV" as AINode {
+    component "POST /ai/chat\n(SmartBuddy + TF-IDF RAG)" as ChatAPI
+    component "POST /ai/roadmap\n(LLM Learning Path Generator)" as RoadmapAPI
+    component "POST /ai/smart-recommend\n(Hybrid 3-Layer Engine)" as RecommendAPI
+    component "POST /ai/generate-quiz\n(LLM Quiz Generator)" as QuizAPI
+    component "POST /ai/face-verify\n(OpenCV LBPH 1-to-1)" as FaceAPI
+    component "HybridRecommendationEngine\n(Skill Gap + Collaborative\n+ Content-Based)" as HybridEngine
+}
+
+' ===================== DATA TIER =====================
+database "🗄️ MySQL 8.0\n(Primary RDBMS)\nPort 3306" as MySQL
+database "☁️ Cloudinary CDN\n(Media Storage:\nVideo · Image · PDF)" as Cloudinary
+database "📧 SMTP Mail Server\n(Gmail / Mailtrap)\nReminders & OTP" as MailServer
+component "🦙 Ollama LLM Engine\nlocalhost:11434\n(Llama 3 / Mistral)" as OllamaEngine
+
+' ===================== CONNECTIONS =====================
+' Users → Client
+Student      --> ReactApp
+Instructor   --> ReactApp
+CompanyAdmin --> ReactApp
+SysAdmin     --> ReactApp
+
+ReactApp  --> Capacitor    : APK Build
+ReactApp  --> StompClient  : init WebSocket
+
+' Client → Internet
+ReactApp    ==[#3A6BC4]=> Internet : HTTPS REST
+StompClient ==[#3A6BC4]=> Internet : WSS (WebSocket)
+
+' Internet → Nginx
+Internet ==[#3A6BC4]=> Nginx : forward
+
+' Nginx → Spring Boot
+Nginx ==[#3A6BC4]=> SecLayer   : :8080/api/**
+Nginx ==[#3A6BC4]=> ChatCtrl   : :8080/ws/**
+
+' Internal Spring Boot flow
+SecLayer  --> CtrlLayer
+CtrlLayer --> SvcLayer
+SvcLayer  --> DalLayer
+
+' Spring Boot → AI Service
+AiCtrl  ==[#388E3C]=> AINode : HTTP POST (internal)
+AiSvc   --> RecommendAPI
+AiSvc   --> ChatAPI
+AiSvc   --> RoadmapAPI
+AiSvc   --> QuizAPI
+AiSvc   --> FaceAPI
+
+' AI Internal
+ChatAPI      --> HybridEngine
+RecommendAPI --> HybridEngine
+HybridEngine --> OllamaEngine : LLM Inference
+QuizAPI      --> OllamaEngine
+RoadmapAPI   --> OllamaEngine
+ChatAPI      --> OllamaEngine
+
+' Data connections
+DalLayer --> MySQL
+SupportSvc --> Cloudinary  : upload media
+SupportSvc --> MailServer  : send mail
+
+note top of SecLayer
+  Stateless JWT (JJWT 0.11.5)
+  Roles: STUDENT · INSTRUCTOR
+         COMPANY_ADMIN · ADMIN
+end note
+
+note top of AINode
+  Ollama runs locally
+  (no external LLM API needed)
+  Face Verify: LBPH 1-to-1 matching
+  threshold: confidence < 45
+end note
+
+note bottom of MySQL
+  Tables: users, courses, lessons,
+  enrollments, learning_progress,
+  quizzes, quiz_results, companies,
+  ai_chat_messages, user_activities,
+  chat_messages, video_lessons
+end note
+
+@enduml

@@ -1,506 +1,433 @@
-from fastapi import FastAPI, HTTPException, Body
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional
-from langchain_ollama import OllamaLLM
+import os
+import base64
+import cv2
+import numpy as np
+import requests
 import json
-import re
-import uvicorn
-import mysql.connector
-from datetime import datetime
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from typing import List, Optional, Dict
+from recommendation_engine import HybridRecommendationEngine
+import google.generativeai as genai
+from dotenv import load_dotenv
 
-app = FastAPI(title="CreativeQuiz AI Service")
+load_dotenv()
+try:
+    from insightface.app import FaceAnalysis
+    import onnxruntime
+except ImportError:
+    pass
 
-# Configure CORS
+# Khởi tạo engine 1 lần duy nhất (tránh overhead mỗi request)
+_engine = HybridRecommendationEngine()
+
+app = FastAPI()
+
+# Cấu hình CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust this to ["http://localhost:5173"] for better security
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Khởi tạo Llama 3.1 qua Ollama
-llm = OllamaLLM(model="llama3.1", base_url="http://localhost:11434")
+# --- CẤU HÌNH OLLAMA ---
+OLLAMA_URL = "http://localhost:11434/api/generate"
+OLLAMA_MODEL = "gemma2:9b" # Bạn có thể đổi thành mistral, gemma...
 
-# Helper to extract JSON from LLM response
-def extract_json(response: str):
-    if not response: return None
-    try:
-        # Tách lấy khối JSON bằng regex
-        match = re.search(r'(\{.*\}|\[.*\])', response, re.DOTALL)
-        if not match:
-            print(f"DEBUG: No JSON braces found in response. Length: {len(response)}")
-            return None
-        
-        json_str = match.group(0)
-        
-        # Tiền xử lý làm sạch
-        json_str = re.sub(r',\s*\]', ']', json_str) # Xóa dấu phẩy thừa trong mảng
-        json_str = re.sub(r',\s*\}', '}', json_str) # Xóa dấu phẩy thừa trong object
-        
-        try:
-            return json.loads(json_str)
-        except json.JSONDecodeError as je:
-            # Nếu vẫn lỗi, thử tìm ngoặc đóng cuối cùng hợp lệ (phòng trường hợp bị text thừa đuôi)
-            print(f"DEBUG: Initial JSON parse failed: {je}. Attempting aggressive recovery...")
-            
-            # Cắt ngắn dần chuỗi từ cuối lên cho đến khi parse được (xử lý case bị truncate nửa chừng)
-            temp_str = json_str
-            while len(temp_str) > 10:
-                last_brace = temp_str.rfind('}')
-                if last_brace == -1: break
-                temp_str = temp_str[:last_brace+1]
-                try:
-                    return json.loads(temp_str)
-                except:
-                    temp_str = temp_str[:-1] # Bỏ dấu ngoặc vừa tìm để tìm cái trước đó
-            
-            print(f"DEBUG: Failed to parse JSON even after recovery. Raw: {response[:200]}...")
-            return None
-    except Exception as e:
-        print(f"DEBUG: Fatal error in extract_json: {e}")
-        return None
+# --- CẤU HÌNH GEMINI ---
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+    print("GEMINI: Đã cấu hình thành công!")
+else:
+    print("GEMINI: Không tìm thấy API Key, sẽ chỉ sử dụng Ollama.")
 
-# MySQL Connection Helper
-def get_db_connection():
-    return mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="root",
-        database="hoc_tap_suot_doi"
-    )
+# --- CẤU HÌNH FACE RECOGNITION (INSIGHTFACE) ---
+face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+try:
+    face_app = FaceAnalysis(name='buffalo_l')
+    face_app.prepare(ctx_id=-1, det_size=(640, 640)) # ctx_id=-1 dùng CPU, đổi thành 0 nếu có GPU
+    INSIGHTFACE_READY = True
+    print("INSIGHTFACE: Mô hình đã được tải thành công!")
+except Exception as e:
+    print(f"INSIGHTFACE Lỗi khởi tạo: {e}")
+    INSIGHTFACE_READY = False
 
-class UserContext(BaseModel):
-    user_id: int
-    username: str
-    level: Optional[str] = ""
-    interests: Optional[str] = ""
-    skills: Optional[str] = ""
-    job: Optional[str] = ""
-    goals: Optional[str] = ""
-    behavior_summary: Optional[str] = ""
-    performance_summary: Optional[str] = ""
+# --- MODELS ---
+class ChatRequest(BaseModel):
+    message: str
+    context: Optional[str] = ""
+    available_courses: List[dict] = []
+
 
 class RoadmapRequest(BaseModel):
-    user_context: UserContext
+    user_context: dict
     available_courses: List[dict]
 
-class RecommendationRequest(BaseModel):
-    user_context: UserContext
-    available_courses: List[dict]
+class QuizRequest(BaseModel):
+    content: str
+    lesson_title: Optional[str] = ""
 
-@app.get("/")
-async def root():
-    return {"message": "AI Service is running", "model": "llama3.1"}
+class FaceVerifyRequest(BaseModel):
+    img1_base64: str
+    img2_base64: str
 
-def get_user_behavior_context(user_id: int):
+class CourseSignalDTO(BaseModel):
+    id: int
+    title: str
+    description: Optional[str] = ""
+    level: Optional[str] = ""
+    category: Optional[str] = ""
+    imageUrl: Optional[str] = ""
+
+class CompanyEnrollmentDTO(BaseModel):
+    user_id: int
+    course_ids: List[int] = []
+
+class SmartRecommendRequest(BaseModel):
+    user_profile: dict                          # id, username, level, interests, skills, job, goals
+    skill_scores: Dict[str, Optional[float]] = {}   # {category_name: avg_score}
+    available_courses: List[CourseSignalDTO] = []
+    company_enrollments: List[CompanyEnrollmentDTO] = []
+    user_enrolled_ids: List[int] = []
+    top_n: int = 6
+
+# --- UTILS ---
+def extract_json(text):
+    """Bóc tách JSON từ chuỗi văn bản của AI"""
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        # Lấy 10 hành động gần nhất
-        query = "SELECT loai_hoat_dong, chi_tiet, thoi_gian FROM hoat_dong_nguoi_dung WHERE user_id = %s ORDER BY thoi_gian DESC LIMIT 10"
-        cursor.execute(query, (user_id,))
-        activities = cursor.fetchall()
-
-        if not activities:
-            cursor.close()
-            conn.close()
-            return ""
-
-        context = "Hoạt động gần đây của bạn:\n"
-        for act in activities:
-            type_vn = ""
-            object_name = ""
-            
-            if act['loai_hoat_dong'] == "WATCH_VIDEO":
-                type_vn = "Xem video"
-                # Ưu tiên dùng chi_tiet từ frontend vì nó phản ánh đúng những gì người dùng vừa click
-                object_name = f"'{act['chi_tiet']}'"
-                if not act['chi_tiet'] or act['chi_tiet'] == "":
-                    cursor.execute("SELECT tieu_de FROM video_bai_hoc WHERE id = %s", (act['doi_tuong_id'],))
-                    video = cursor.fetchone()
-                    if video: object_name = f"'{video['tieu_de']}'"
-            elif act['loai_hoat_dong'] == "SUBMIT_QUIZ":
-                type_vn = "Làm bài Quiz"
-                object_name = f"'{act['chi_tiet']}'"
-            elif act['loai_hoat_dong'] == "LOGIN":
-                type_vn = "Đăng nhập"
-                object_name = "vào hệ thống"
-            elif act['loai_hoat_dong'] == "SEARCH_COURSE":
-                type_vn = "Tìm kiếm khóa học"
-                object_name = f"'{act['chi_tiet'].replace('Tìm kiếm: ', '')}'"
-            elif act['loai_hoat_dong'] == "REGISTER_COURSE":
-                type_vn = "Đăng ký khóa học mới"
-                object_name = f"ID: {act['chi_tiet'].replace('REGISTER_COURSE:', '')}"
-            elif act['loai_hoat_dong'] == "START_COURSE":
-                type_vn = "Bắt đầu học khóa"
-                object_name = f"ID: {act['chi_tiet'].replace('START_COURSE:', '')}"
-            else:
-                type_vn = act['loai_hoat_dong']
-                object_name = f"'{act['chi_tiet']}'"
-                
-            # Đánh dấu hành động đầu tiên là "VỪA MỚI THỰC HIỆN XONG"
-            is_newest = " [HÀNH ĐỘNG VỪA XONG - ƯU TIÊN SỐ 1]" if act == activities[0] else ""
-            context += f"- {type_vn}: {object_name} (lúc {act['thoi_gian']}){is_newest}\n"
+        # Tìm vị trí bắt đầu và kết thúc của mảng [ ] hoặc đối tượng { }
+        start_idx = text.find('[')
+        if start_idx == -1: start_idx = text.find('{')
         
-        cursor.close()
-        conn.close()
-        return context
+        end_idx = text.rfind(']')
+        if end_idx == -1: end_idx = text.rfind('}')
+        
+        if start_idx != -1 and end_idx != -1:
+            json_str = text[start_idx:end_idx+1]
+            return json.loads(json_str)
+        return json.loads(text)
+    except:
+        return None
+
+def call_ollama(prompt, system_prompt="", is_json=False):
+    try:
+        full_prompt = f"System: {system_prompt}\n\nUser: {prompt}\nAI:"
+        print(f"DEBUG: Dang goi Ollama ({'JSON' if is_json else 'Text'}) - Prompt: {len(prompt)} ky tu...")
+        
+        payload = {
+            "model": OLLAMA_MODEL,
+            "prompt": full_prompt,
+            "stream": False,
+            "options": {
+                "temperature": 0, # Tuyệt đối để đảm bảo tính chính xác
+                "num_ctx": 32768    # Mo rong bo nho de xu ly prompt dai
+            }
+        }
+        if is_json:
+            payload["format"] = "json"
+            
+        response = requests.post(OLLAMA_URL, json=payload, timeout=180) # Tang timeout len 3 phut
+        
+        if response.status_code == 200:
+            res_text = response.json().get("response", "")
+            print(f"DEBUG: Ollama tra ve: {res_text[:100]}...") 
+            return res_text
+        return ""
     except Exception as e:
-        print(f"Error fetching behavior context: {e}")
+        print(f"Ollama Connection Error: {e}")
         return ""
 
-def get_user_profile(user_id: int):
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        query = "SELECT ten as username, cong_viec as job, muc_tieu as goals, so_thich as interests FROM nguoi_dung WHERE id = %s"
-        cursor.execute(query, (user_id,))
-        profile = cursor.fetchone()
-        cursor.close()
-        conn.close()
-        return profile if profile else {}
-    except Exception as e:
-        print(f"Error fetching user profile: {e}")
-        return {}
-
-def update_user_behavior_summary(user_id: int, chat_history: str, activities: str):
+def call_ai_with_fallback(prompt, system_prompt="", is_json=False):
     """
-    Sử dụng LLM để tóm tắt hành vi và cập nhật vào MySQL
+    Ưu tiên gọi Gemini. Nếu Gemini không cấu hình, hết quota, 
+    hoặc gặp lỗi mạng, tự động fallback sang Ollama chạy local.
     """
-    try:
-        prompt = f"""
-        Dựa trên lịch sử trò chuyện và các hoạt động gần đây của người dùng sau đây, hãy viết duy nhất 1 câu ngắn gọn (tối đa 20 từ) tóm tắt phong cách hoặc trạng thái học tập của họ.
-        
-        Hoạt động: {activities}
-        Trò chuyện: {chat_history}
-        
-        Trả về DUY NHẤT 1 câu tóm tắt tiếng Việt.
-        """
-        summary = llm.invoke(prompt).strip()
-        
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        # Cập nhật vào bảng nguoi_dung, trường tom_tat_hanh_vi
-        query = "UPDATE nguoi_dung SET tom_tat_hanh_vi = %s WHERE id = %s"
-        cursor.execute(query, (summary, user_id))
-        conn.commit()
-        cursor.close()
-        conn.close()
-    except Exception as e:
-        print(f"Error updating behavior summary: {e}")
+    if GEMINI_API_KEY:
+        try:
+            print(f"DEBUG: Dang goi Gemini ({'JSON' if is_json else 'Text'}) - Prompt: {len(prompt)} ky tu...")
+            
+            # Khởi tạo model, có thể dùng gemini-flash-latest cho tốc độ
+            model = genai.GenerativeModel('gemini-flash-latest') 
+            
+            full_prompt = f"System Instruction: {system_prompt}\n\nUser Request: {prompt}"
+            
+            # Cấu hình JSON nếu cần
+            generation_config = genai.types.GenerationConfig(temperature=0)
+            if is_json:
+                generation_config.response_mime_type = "application/json"
+            
+            response = model.generate_content(
+                full_prompt,
+                generation_config=generation_config
+            )
+            
+            res_text = response.text
+            print(f"DEBUG: Gemini tra ve: {res_text[:100]}...")
+            return res_text
+            
+        except Exception as e:
+            print(f"GEMINI ERROR: {e}. Dang tu dong fallback sang Ollama...")
+            # Xảy ra lỗi (Rate Limit, Quota Exceeded, API Error...), chạy tiếp xuống Ollama
+            pass
+            
+    # Fallback to Ollama
+    return call_ollama(prompt, system_prompt, is_json)
 
-@app.get("/ai/history/{user_id}")
-async def get_chat_history(user_id: int):
+def decode_image(b64_str, grayscale=True):
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        # Sử dụng tên cột tiếng Việt: vai_tro, noi_dung, nguoi_dung_id, ngay_tao
-        query = "SELECT vai_tro as role, noi_dung as content FROM ai_chat_messages WHERE nguoi_dung_id = %s ORDER BY ngay_tao ASC"
-        cursor.execute(query, (user_id,))
-        history = cursor.fetchall()
-        cursor.close()
-        conn.close()
-        return history
+        if "," in b64_str: b64_str = b64_str.split(",")[1]
+        img_data = base64.b64decode(b64_str)
+        nparr = np.frombuffer(img_data, np.uint8)
+        if grayscale:
+            return cv2.imdecode(nparr, cv2.IMREAD_GRAYSCALE)
+        return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    except: return None
+
+def get_face(img):
+    # Dùng cho các tác vụ LBPH cũ nếu không có InsightFace
+    faces = face_cascade.detectMultiScale(img, 1.3, 5)
+    if len(faces) == 0: return None
+    (x, y, w, h) = sorted(faces, key=lambda f: f[2]*f[3], reverse=True)[0]
+    return cv2.resize(img[y:y+h, x:x+w], (200, 200))
+
+def get_face_embedding(img_color):
+    """Sử dụng InsightFace để trích xuất embedding khuôn mặt"""
+    if not INSIGHTFACE_READY: return None
+    faces = face_app.get(img_color)
+    if len(faces) == 0: return None
+    # Lấy khuôn mặt có xác suất cao nhất (hoặc diện tích lớn nhất)
+    # faces trả về list các Object Face của InsightFace
+    return faces[0].embedding
+
+# --- ENDPOINTS ---
+
+@app.post("/ai/smart-recommend")
+async def smart_recommend(request: SmartRecommendRequest):
+    """Gợi ý khóa học thông minh bằng Hybrid 3-Layer Engine."""
+    try:
+        user_profile = request.user_profile
+        skill_scores = request.skill_scores
+        available_courses = [c.dict() for c in request.available_courses]
+        company_enrollments = [e.dict() for e in request.company_enrollments]
+
+        print(f"[SmartRecommend] User {user_profile.get('username')} | "
+              f"{len(available_courses)} courses | "
+              f"{len(company_enrollments)} company users | "
+              f"skill_scores: {list(skill_scores.keys())}")
+
+        result = _engine.recommend(
+            user_profile=user_profile,
+            skill_scores=skill_scores,
+            available_courses=available_courses,
+            company_enrollments=company_enrollments,
+            user_enrolled_ids=request.user_enrolled_ids,
+            top_n=request.top_n,
+        )
+
+        print("[SmartRecommend] -> {} goi y, {} skill gaps".format(
+            len(result.get('recommendations', [])),
+            len(result.get('skill_gaps', []))
+        ))
+        return result
     except Exception as e:
+        print(f"[SmartRecommend] ERROR: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/ai/chat")
-async def chat(payload: dict = Body(...)):
-    user_id = payload.get("user_id")
-    message = payload.get("message")
-    lesson_id = payload.get("lesson_id")
+async def ai_chat(request: ChatRequest):
+    system = (
+        "Bạn là SmartBuddy, trợ lý học tập tiếng Việt thông minh. "
+        "Hãy trả lời thật ngắn gọn, súc tích, đi thẳng vào trọng tâm vấn đề. "
+        "Không giải thích dông dài hoặc quá chi tiết trừ khi người dùng yêu cầu rõ ràng. "
+    )
+    
+    if "nguy cơ bỏ học" in request.message.lower():
+        system = "Bạn là AI SmartBuddy. Nhiệm vụ của bạn là viết đúng 1 câu động viên người dùng quay lại học. BẮT BUỘC TRẢ LỜI 100% BẰNG TIẾNG VIỆT. TUYỆT ĐỐI KHÔNG SỬ DỤNG TIẾNG ANH. KHÔNG DÙNG DẤU NGOẶC KÉP. CHỈ IN RA CÂU NÓI CỦA BẠN."
+    
+    # NLP RAG Matching (TF-IDF) để tìm khóa học liên quan
+    related_courses_text = ""
+    # Xác định intent: Chỉ gợi ý nếu người dùng có ý định hỏi về khóa học
+    intent_keywords = ["gợi ý", "khoá học", "khóa học", "phù hợp", "học gì", "tư vấn", "lộ trình", "đăng ký", "tìm khóa"]
+    wants_course = any(kw in request.message.lower() for kw in intent_keywords)
+    
+    if wants_course:
+        system += " CHÚ Ý: CHỈ gợi ý các khóa học có trong DANH SÁCH KHÓA HỌC LIÊN QUAN ở NGỮ CẢNH. TUYỆT ĐỐI KHÔNG giới thiệu Udemy, Coursera hay các nền tảng bên ngoài."
+    
+    if request.available_courses and wants_course:
+        try:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            from sklearn.metrics.pairwise import cosine_similarity
+            
+            course_texts = []
+            for c in request.available_courses:
+                text = " ".join(filter(None, [c.get("title"), c.get("description"), c.get("category")]))
+                course_texts.append(text)
+                
+            if course_texts:
+                vectorizer = TfidfVectorizer(analyzer="word", ngram_range=(1, 2))
+                corpus = [request.message] + course_texts
+                tfidf_matrix = vectorizer.fit_transform(corpus)
+                sims = cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:])[0]
+                
+                top_indices = sims.argsort()[-3:][::-1]
+                suggested = []
+                suggested_objs = []
+                for idx in top_indices:
+                    if sims[idx] > 0.01:  # Hạ ngưỡng để luôn cố gắng tìm
+                        c = request.available_courses[idx]
+                        suggested.append(f"- {c.get('title')} ({c.get('category','')})")
+                        suggested_objs.append(c)
+                
+                # Nếu không khớp từ khóa nào, lấy đại 2 khóa học đầu tiên làm gợi ý mặc định
+                if not suggested and len(request.available_courses) > 0:
+                    for c in request.available_courses[:2]:
+                        suggested.append(f"- {c.get('title')} ({c.get('category','')})")
+                        suggested_objs.append(c)
 
-    if not user_id or not message:
-        raise HTTPException(status_code=400, detail="Missing user_id or message")
+                if suggested:
+                    related_courses_text = "\n\nDANH SÁCH KHÓA HỌC LIÊN QUAN ĐANG CÓ SẴN (BẠN CHỈ ĐƯỢC GỢI Ý NHỮNG KHÓA NÀY):\n" + "\n".join(suggested)
+        except Exception as e:
+            print(f"Chat RAG Error: {e}")
 
-    try:
-        # 1. Lấy thông tin bài học hiện tại (ƯU TIÊN SỐ 1)
-        lesson_context = ""
-        current_lesson_title = ""
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
+    prompt = f"Ngữ cảnh bài học hiện tại: {request.context}{related_courses_text}\nCâu hỏi của người dùng: {request.message}"
+    answer = call_ai_with_fallback(prompt, system)
+    
+    if not answer and 'suggested_objs' in locals() and suggested_objs:
+        answer = "Dưới đây là một số khóa học phù hợp với yêu cầu của bạn:"
         
-        if lesson_id:
-            cursor.execute("SELECT tieu_de, noi_dung FROM bai_hoc WHERE id = %s", (lesson_id,))
-            lesson = cursor.fetchone()
-            if lesson:
-                current_lesson_title = lesson['tieu_de']
-                lesson_context = f"BÀI HỌC HIỆN TẠI (ĐANG XEM): {lesson['tieu_de']}\nNội dung: {lesson['noi_dung']}"
-
-        # 2. Lấy thông tin ngữ cảnh hành vi & Hồ sơ người dùng
-        behavior_context = get_user_behavior_context(user_id)
-        user_profile = get_user_profile(user_id)
-        un = user_profile.get('username', 'Bạn')
-        job = user_profile.get('job', 'Người lao động')
-        goals = user_profile.get('goals', 'Phát triển bản thân')
-        interests = user_profile.get('interests', 'Nâng cao kiến thức')
-
-        # 3. Lưu tin nhắn của User
-        now = datetime.now()
-        cursor.execute(
-            "INSERT INTO ai_chat_messages (nguoi_dung_id, vai_tro, noi_dung, ngay_tao) VALUES (%s, %s, %s, %s)",
-            (user_id, "user", message, now)
-        )
-        conn.commit()
-
-        # 4. Lấy lịch sử hội thoại
-        cursor.execute(
-            "SELECT vai_tro as role, noi_dung as content FROM ai_chat_messages WHERE nguoi_dung_id = %s ORDER BY ngay_tao DESC LIMIT 6",
-            (user_id,)
-        )
-        context_rows = cursor.fetchall()
-        context_rows.reverse()
-        
-        history_context = ""
-        for row in context_rows:
-            history_context += f"{row['role']}: {row['content']}\n"
-
-        # 5. Chuẩn bị Prompt thầm lặng (Silent Context) - NÂNG CẤP ĐỘ TỰ NHIÊN
-        prompt = f"""
-        Bạn là SmartBuddy - trợ lý học tập cực kỳ chân thành và gần gũi dành cho anh chị em công nhân.
-        
-        HỒ SƠ NGƯỜI DÙNG:
-        - Tên: {un}
-        - Nghề nghiệp: {job}
-        - Mục tiêu: {goals}
-        - Sở thích: {interests}
-
-        DỮ LIỆU HÀNH VI GẦN ĐÂY:
-        {behavior_context}
-
-        BÀI HỌC ĐANG XEM:
-        {lesson_context}
-
-        LỊCH SỬ TRÒ CHUYỆN:
-        {history_context}
-
-        QUY TẮC PHẢN HỒI (TỰ NHIÊN & CHÂN THÀNH):
-        1. XƯNG HÔ: Gọi người dùng là "anh/chị/em" một cách phù hợp. Xưng "mình" hoặc "SmartBuddy".
-        2. CÁ NHÂN HÓA: Hãy sử dụng thông tin Nghề nghiệp ({job}) hoặc Mục tiêu ({goals}) để đưa ra lời khuyên thực tế. Ví dụ: "Là một người làm {job}, em hiểu anh/chị cần...".
-        3. THẨM THẤU HÀNH VI: Nếu thấy người dùng vừa tìm kiếm hoặc xem bài gì, hãy khéo léo lồng ghép sự quan tâm vào câu trả lời thay vì chỉ liệt kê. 
-        4. KHÔNG MÁY MÓC: Tuyệt đối không nói "Tôi thấy trong dữ liệu...". Hãy chat như một người bạn đồng hành thực thụ.
-        5. Trả lời bằng tiếng Việt, ấm áp, nhã nhặn.
-
-        Người dùng: {message}
-        SmartBuddy:
-        """
-
-        # 6. Gọi LLM
-        response = llm.invoke(prompt)
-
-        # 7. Lưu phản hồi AI
-        cursor.execute(
-            "INSERT INTO ai_chat_messages (nguoi_dung_id, vai_tro, noi_dung, ngay_tao) VALUES (%s, %s, %s, %s)",
-            (user_id, "assistant", response, datetime.now())
-        )
-        conn.commit()
-
-        cursor.close()
-        conn.close()
-
-        # 8. Cập nhật tóm tắt hành vi ngầm
-        update_user_behavior_summary(user_id, history_context, behavior_context)
-
-        return {"response": response}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-def calculate_recommendations(user_profile: str, courses: List[dict]):
-    """
-    Thuật toán Content-Based Filtering dùng Cosine Similarity (Thay thế hoàn toàn AI chọn lựa)
-    """
-    if not courses: return []
-    
-    # 1. Chuẩn bị dữ liệu khóa học
-    course_docs = []
-    for c in courses:
-        # Kết hợp Tiêu đề, Mô tả và Danh mục để tạo vector đặc trưng
-        doc = f"{c.get('title', '')} {c.get('description', '')} {c.get('category', '')}".lower()
-        course_docs.append(doc)
-    
-    # 2. Thêm hồ sơ người dùng vào danh sách để so sánh
-    all_docs = course_docs + [user_profile.lower()]
-    
-    # 3. Vector hóa TF-IDF
-    vectorizer = TfidfVectorizer()
-    tfidf_matrix = vectorizer.fit_transform(all_docs)
-    
-    # 4. Tính độ tương đồng giữa User (item cuối) và các Course
-    user_vector = tfidf_matrix[-1]
-    course_vectors = tfidf_matrix[:-1]
-    similarities = cosine_similarity(user_vector, course_vectors).flatten()
-    
-    # 5. Lấy top 3 khóa học có điểm cao nhất
-    top_indices = similarities.argsort()[-3:][::-1]
-    
-    return [courses[idx].get('id') for idx in top_indices]
-
-@app.post("/ai/recommend")
-async def recommend_courses(request: RecommendationRequest):
-    # 1. Lấy dữ liệu hồ sơ cơ bản & Chuẩn đoán sơ bộ
-    user_info = f"{request.user_context.job} {request.user_context.goals} {request.user_context.interests} {request.user_context.performance_summary}"
-    
-    # 2. Lấy dữ liệu tìm kiếm gần đây (Implicit Interests)
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        query = "SELECT chi_tiet FROM hoat_dong_nguoi_dung WHERE user_id = %s AND loai_hoat_dong = 'SEARCH_COURSE' ORDER BY thoi_gian DESC LIMIT 5"
-        cursor.execute(query, (request.user_context.user_id,))
-        searches = cursor.fetchall()
-        
-        search_context = " ".join([s['chi_tiet'].replace('Tìm kiếm: ', '') for s in searches])
-        user_info += f" {search_context}"
-        
-        cursor.close()
-        conn.close()
-    except Exception as e:
-        print(f"Error fetching search history for recommendations: {e}")
-
-    # 3. CHẠY THUẬT TOÁN Content-Based Filtering
-    recommended_ids = calculate_recommendations(user_info, request.available_courses)
-    
-    # 4. CHỈ DÙNG AI ĐỂ VIẾT LÝ DO (Hybrid Approach)
-    selected_courses = [c for c in request.available_courses if c['id'] in recommended_ids]
-    
-    prompt = f"""
-    Dựa trên thuật toán so sánh hồ sơ và mục tiêu, chúng tôi đã chọn cho {request.user_context.username} các khóa học sau:
-    {json.dumps(selected_courses, ensure_ascii=False)}
-    
-    NGỮ CẢNH CÁ NHÂN:
-    - Nghề nghiệp: {request.user_context.job}
-    - Mục tiêu: {request.user_context.goals}
-    - Kết quả học tập gần đây (CHUẨN ĐOÁN LỖ HỔNG): {request.user_context.performance_summary}
-    
-    NHIỆM VỤ:
-    Hãy đóng vai SmartBuddy - một chuyên gia chuẩn đoán kỹ năng. Hãy viết một đoạn phân tích ngắn (tối đa 3 câu) theo cấu trúc:
-    1. Chuẩn đoán: Chỉ ra vấn đề hoặc lỗ hổng kiến thức mà người dùng đang gặp phải (dựa trên sự khác biệt giữa Mục tiêu và Kết quả học tập thực tế).
-    2. Giải pháp: Giải thích vì sao các khóa học được chọn sẽ giúp giải quyết "vấn đề" đó một cách cụ thể.
-    
-    Yêu cầu: Viết giọng văn chân thành, thẳng thắn nhưng đầy khích lệ. Trả về định dạng JSON: {{"reason": "đoạn phân tích của bạn"}}
-    """
-    try:
-        response = llm.invoke(prompt)
-        ai_data = extract_json(response)
-        
-        return {
-            "recommended_ids": recommended_ids,
-            "reason": ai_data.get("reason", "Lộ trình này giúp bạn nâng cao tay nghề và an toàn hơn trong công việc.") if ai_data else "Lộ trình học tập cá nhân hóa dựa trên nghề nghiệp của bạn."
-        }
-    except Exception as e:
-        print(f"Error in recommend_courses: {e}")
-        return {"recommended_ids": recommended_ids, "reason": "Lộ trình học tập cá nhân hóa dựa trên nghề nghiệp của bạn."}
+    return {
+        "response": answer if answer else "Xin lỗi, hệ thống AI đang quá tải, vui lòng thử lại sau.",
+        "suggestedCourses": suggested_objs if 'suggested_objs' in locals() else []
+    }
 
 @app.post("/ai/roadmap")
-async def generate_roadmap(request: RoadmapRequest):
-    context = request.user_context
+async def ai_roadmap(request: RoadmapRequest):
+    print(f"DEBUG: Bat dau tao lo trinh cho user {request.user_context['username']}...")
+    system = """Bạn là chuyên gia định hướng giáo dục SmartBuddy.
+    Hãy thiết kế lộ trình học tập dựa trên danh sách khóa học được cung cấp.
+    QUY TẮC TỐI THƯỢNG:
+    1. KHÔNG ĐƯỢC ĐỂ TRỐNG LỘ TRÌNH. Nếu không có khóa học nào khớp 100% với sở thích, hãy chọn bất kỳ khóa học nào có nội dung gần nhất hoặc các khóa học kỹ năng mềm/kiến thức cơ bản trong danh sách để đảm bảo lộ trình luôn có ít nhất 2-3 tuần.
+    2. CHỈ ĐƯỢC CHỌN ID KHÓA HỌC (SỐ NGUYÊN) TỪ DANH SÁCH 'Available Courses' DƯỚI ĐÂY. KHÔNG TỰ TẠO ID MỚI.
+    3. NGÔN NGỮ: BẮT BUỘC toàn bộ nội dung văn bản (topic, tasks) phải được viết bằng TIẾNG VIỆT hoàn toàn.
+    4. Trả về JSON: {"roadmap": [{"week": 1, "topic": "...", "tasks": [...], "course_ids": [...]}]}"""
     
-    # Chỉ gửi tối đa 12 khóa học tiêu biểu để tránh làm AI quá tải/phản hồi quá dài gây lỗi truncate
-    limited_courses = request.available_courses[:12]
-    courses_info = json.dumps(limited_courses, ensure_ascii=False)
-
-    prompt = f"""
-    Hãy xây dựng lộ trình rèn luyện 4 tuần tập trung vào Kỹ năng sống và Kỹ năng số cho học viên:
-    HỒ SƠ:
-    - Công việc: {context.job}
-    - Mục tiêu: {context.goals}
-    - Trình độ: {context.level}
+    available_ids = [c.get('id') for c in request.available_courses if isinstance(c, dict)]
+    print(f"DEBUG: Danh sach ID kha dung gui cho AI: {available_ids}")
+    prompt = f"User: {request.user_context}\nAvailable Courses: {request.available_courses}"
+    response = call_ai_with_fallback(prompt, system, is_json=True)
+    # Log toàn bộ để kiểm tra
+    print(f"DEBUG: Ollama Roadmap Raw: {response}")
+    data = extract_json(response)
     
-    TÓM TẮT KẾT QUẢ HỌC TẬP (CƠ SỞ ĐỂ CHUẨN ĐOÁN):
-    {context.performance_summary}
-
-    DANH SÁCH KHÓA HỌC HIỆN CÓ (CHỈ ĐƯỢC CHỌN TỪ ĐÂY):
-    {courses_info}
-
-    YÊU CẦU LỘ TRÌNH:
-    1. Chia làm 4 tuần rèn luyện. Mỗi tuần có 1 tiêu đề (topic) và các nhiệm vụ (tasks) cụ thể.
-    2. CHỈ ĐƯỢC GỢI Ý KHÓA HỌC TỪ DANH SÁCH "KHÓA HỌC HIỆN CÓ" Ở TRÊN. 
-    3. TUYỆT ĐỐI KHÔNG TỰ CHẾ ID KHÓA HỌC. Nếu không có khóa học nào phù hợp, hãy để "course_ids": [].
-    4. Trả về định dạng JSON DUY NHẤT theo cấu trúc sau:
-    {{
-      "roadmap": [
-        {{
-          "week": 1,
-          "topic": "Tiêu đề tuần",
-          "tasks": ["Nhiệm vụ 1", "Nhiệm vụ 2"],
-          "course_ids": [id1, id2] (Lấy từ ID thực tế của danh sách trên)
-        }}
-      ]
-    }}
-    
-    Lưu ý: Không viết câu dẫn, chỉ trả về JSON.
-    """
-    
-    try:
-        response = llm.invoke(prompt)
-        print(f"DEBUG: AI Roadmap Response: {response}")
+    # Robust Parsing
+    if isinstance(data, list):
+        return {"roadmap": data}
+    if isinstance(data, dict):
+        if "roadmap" in data:
+            return data
+        # Nếu AI trả về object nhưng không có key roadmap, hãy thử tìm các key tương tự
+        for key in ["weeks", "data", "plan"]:
+            if key in data and isinstance(data[key], list):
+                return {"roadmap": data[key]}
+        # Nếu vẫn không thấy, bọc chính object đó vào list
+        return {"roadmap": [data]}
         
-        roadmap_data = extract_json(response)
-        if not roadmap_data or "roadmap" not in roadmap_data:
-            raise ValueError("AI response does not contain valid JSON roadmap")
-            
-        # Hậu xử lý: Lọc bỏ các ID khóa học không tồn tại (Phòng tránh AI tự chế ID)
-        valid_ids = {c['id'] for c in limited_courses}
-        for week in roadmap_data["roadmap"]:
-            if "course_ids" in week:
-                # Chỉ giữ lại các ID thực sự nằm trong danh sách truyền vào
-                week["course_ids"] = [cid for cid in week["course_ids"] if cid in valid_ids]
-            
-        return roadmap_data
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return {"roadmap": [], "error": "AI trả về định dạng không thể xử lý."}
+
+@app.post("/ai/recommend")
+async def ai_recommend(request: RoadmapRequest):
+    system = """Bạn là chuyên gia tư vấn khóa học SmartBuddy. 
+    HÃY CHỈ CHỌN KHÓA HỌC TỪ DANH SÁCH ĐƯỢC CUNG CẤP DƯỚI ĐÂY.
+    TUYỆT ĐỐI KHÔNG ĐƯỢC TỰ TẠO ID MỚI HOẶC GỢI Ý ID KHÔNG CÓ TRONG DANH SÁCH.
+    YÊU CẦU:
+    1. So sánh sở thích người dùng với 'Available Courses' và chọn ra các ID thực tế.
+    2. Viết lý do tư vấn thật thuyết phục BẰNG TIẾNG VIỆT.
+    Trả về JSON: {"recommended_ids": [id1, id2], "reason": "Lý do bằng tiếng Việt..."}"""
+    
+    prompt = f"User: {request.user_context}\nCourses: {request.available_courses}"
+    response = call_ai_with_fallback(prompt, system, is_json=True)
+    data = extract_json(response)
+    if data:
+        # Đảm bảo trả về dict có key "recommended_ids"
+        if isinstance(data, list):
+            return {"recommended_ids": data, "reason": "Dựa trên sở thích của bạn."}
+        if isinstance(data, dict) and "recommended_ids" not in data:
+            # Nếu AI trả về format khác, thử tìm list trong đó
+            for k, v in data.items():
+                if isinstance(v, list):
+                    return {"recommended_ids": v, "reason": data.get("reason", "Gợi ý cho bạn.")}
+        return data
+    return {"recommended_ids": [], "reason": "Không thể phân tích gợi ý lúc này."}
 
 @app.post("/ai/generate-quiz")
-async def generate_quiz(payload: dict = Body(...)):
-    content = payload.get("content")
-    lesson_title = payload.get("lesson_title", "bài học")
-    
-    if not content:
-        raise HTTPException(status_code=400, detail="Missing lesson content")
+async def ai_generate_quiz(request: QuizRequest):
+    system = "Tạo 5 câu hỏi trắc nghiệm tiếng Việt từ nội dung sau. Trả về JSON array: [{'text': '...', 'options': [{'text': '...', 'isCorrect': true, 'explanation': '...'}], 'difficulty': '...'}]"
+    response = call_ai_with_fallback(request.content, system, is_json=True)
+    data = extract_json(response)
+    if data: return data
+    return []
 
-    prompt = f"""
-    Bạn là một chuyên gia soạn thảo đề thi giáo dục chuyên nghiệp, am hiểu tâm lý người lao động.
-    DỰA TRÊN NỘI DUNG BÀI HỌC DƯỚI ĐÂY, hãy tạo ra đúng 10 câu hỏi trắc nghiệm (Single Choice hoặc Multiple Choice).
+@app.post("/ai/face-verify")
+async def face_verify(request: FaceVerifyRequest):
+    # Sử dụng ảnh màu cho InsightFace, grayscale cho LBPH fallback
+    img_stored_color = decode_image(request.img1_base64, grayscale=False)
+    img_captured_color = decode_image(request.img2_base64, grayscale=False)
     
-    YÊU CẦU:
-    1. ĐỘ KHÓ: Phân bổ đều (Dễ, Trung bình, Khó).
-    2. NỘI DUNG: Sát thực tế, giúp người lao động nắm vững kiến thức cốt lõi của bài học.
-    3. GIẢI THÍCH: Mỗi đáp án phải có phần giải thích ngắn gọn, súc tích (vì sao đúng/sai).
-    4. NGÔN NGỮ: Tiếng Việt, gần gũi, dễ hiểu.
-    5. ĐỊNH DẠNG: Trả về DUY NHẤT một mã JSON array hợp lệ, không có văn bản dẫn giải.
-    
-    CẤU TRÚC JSON MỖI CÂU HỎI:
-    {{
-      "text": "Câu hỏi?",
-      "difficulty": "EASY hoặc MEDIUM hoặc HARD",
-      "type": "SINGLE_CHOICE hoặc MULTIPLE_CHOICE",
-      "options": [
-        {{"text": "Phương án A", "isCorrect": true/false, "explanation": "Giải thích..."}},
-        {{"text": "Phương án B", "isCorrect": true/false, "explanation": "Giải thích..."}},
-        {{"text": "Phương án C", "isCorrect": true/false, "explanation": "Giải thích..."}},
-        {{"text": "Phương án D", "isCorrect": true/false, "explanation": "Giải thích..."}}
-      ]
-    }}
+    if img_stored_color is None or img_captured_color is None:
+        return {"verified": False, "message": "Lỗi dữ liệu ảnh!"}
+        
+    if INSIGHTFACE_READY:
+        # Nhận diện bằng công nghệ ArcFace SOTA
+        emb1 = get_face_embedding(img_stored_color)
+        emb2 = get_face_embedding(img_captured_color)
+        
+        if emb1 is None or emb2 is None:
+            return {"verified": False, "distance": 1.0, "message": "Không tìm thấy khuôn mặt trong ảnh!"}
+            
+        # Tính toán Cosine Similarity
+        sim = np.dot(emb1, emb2) / (np.linalg.norm(emb1) * np.linalg.norm(emb2))
+        threshold = 0.45 # Ngưỡng chuẩn cho buffalo_l ArcFace
+        is_verified = bool(sim > threshold)
+        
+        print(f"DEBUG: InsightFace Verify - Similarity: {sim:.4f}, Threshold: {threshold}, Result: {is_verified}")
+        return {
+            "verified": is_verified,
+            "similarity": float(sim), # Càng gần 1 càng giống nhau
+            "distance": float(1 - sim), # Tính distance từ similarity để tương thích ngược front-end (nếu cần)
+            "message": "Thành công!" if is_verified else "Không khớp!"
+        }
+    else:
+        # Fallback chạy code LBPH cũ nếu chưa tải được model InsightFace
+        img_stored = cv2.cvtColor(img_stored_color, cv2.COLOR_BGR2GRAY)
+        img_captured = cv2.cvtColor(img_captured_color, cv2.COLOR_BGR2GRAY)
+        
+        face_stored = get_face(img_stored)
+        face_captured = get_face(img_captured)
+        
+        if face_stored is None or face_captured is None:
+            return {"verified": False, "message": "Không tìm thấy khuôn mặt!"}
+            
+        local_recognizer = cv2.face.LBPHFaceRecognizer_create()
+        local_recognizer.train([face_stored], np.array([1]))
+        label, confidence = local_recognizer.predict(face_captured)
+        
+        threshold = 45.0 
+        is_verified = confidence < threshold
+        print(f"DEBUG: LBPH Fallback Verify - Distance: {confidence:.2f}, Threshold: {threshold}, Result: {is_verified}")
+        return {
+            "verified": bool(is_verified),
+            "distance": float(confidence),
+            "message": "Thành công!" if is_verified else "Không khớp!"
+        }
 
-    NỘI DUNG BÀI HỌC ({lesson_title}):
-    {content}
-    
-    CHỈ TRẢ VỀ JSON ARRAY:
-    """
-    try:
-        response = llm.invoke(prompt)
-        questions = extract_json(response)
-        
-        if not questions:
-             raise ValueError("AI response does not contain valid JSON array")
-        
-        return questions
-    except Exception as e:
-        print(f"Error generating quiz: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+@app.get("/")
+async def root():
+    return {"status": "AI Service Running (Ollama + OpenCV Mode)"}
 
 if __name__ == "__main__":
+    import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

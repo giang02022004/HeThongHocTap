@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Button, Radio, Typography, Card, Flex, Tag, Space, Divider } from 'antd';
+import { Modal, Button, Card, Flex, Typography } from 'antd';
 import { 
     RocketOutlined, ToolOutlined, SafetyOutlined, DollarOutlined, 
     HeartOutlined, StarOutlined, BookOutlined, MedicineBoxOutlined, 
     TeamOutlined, CoffeeOutlined, LaptopOutlined, MobileOutlined,
-    CustomerServiceOutlined, BuildOutlined, ShopOutlined, BoxPlotOutlined
+    CustomerServiceOutlined, BuildOutlined, ShopOutlined, BoxPlotOutlined,
+    UserOutlined
 } from '@ant-design/icons';
 import api from '../../api/axios';
 
@@ -12,6 +13,7 @@ const { Title, Text } = Typography;
 
 const OnboardingModal = ({ visible, onComplete, user }) => {
     const [step, setStep] = useState(1);
+    const [ageGroup, setAgeGroup] = useState('');
     const [goal, setGoal] = useState('');
     const [job, setJob] = useState('');
     const [skills, setSkills] = useState([]);
@@ -34,6 +36,12 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
         fetchConfig();
     }, []);
 
+    const ageGroups = [
+        { id: 'under_25', label: 'Dưới 25 tuổi', desc: 'Trẻ trung, mong muốn phát triển nhanh kỹ năng số và công nghệ', icon: <RocketOutlined /> },
+        { id: '25_40', label: '25 - 40 tuổi', desc: 'Tập trung phát triển sự nghiệp, kỹ năng sống và tài chính gia đình', icon: <TeamOutlined /> },
+        { id: 'above_40', label: 'Trên 40 tuổi', desc: 'Nhiều kinh nghiệm, ưu tiên sức khỏe lao động và công việc ổn định', icon: <CoffeeOutlined /> }
+    ];
+
     const goals = [
         { id: 'income', label: 'Tăng thu nhập & Thăng tiến', icon: <DollarOutlined /> },
         { id: 'skill', label: 'Nâng cao tay nghề chuyên môn', icon: <ToolOutlined /> },
@@ -42,15 +50,15 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
     ];
 
     const jobs = [
-        { id: 'may', label: 'Công nhân May mặc' },
-        { id: 'dagiai', label: 'Công nhân Da giày / Túi xách' },
-        { id: 'dien', label: 'Công nhân Điện / Điện tử' },
-        { id: 'cokhi', label: 'Công nhân Cơ khí / Hàn' },
-        { id: 'xaydung', label: 'Công nhân Xây dựng / Gạch / Đá' },
-        { id: 'thucpham', label: 'Công nhân Thực phẩm / Thủy sản' },
-        { id: 'kho', label: 'Nhân viên Kho / Logistic / Vận chuyển' },
-        { id: 'tudo', label: 'Lao động tự do / Kinh doanh nhỏ' },
-        { id: 'khac', label: 'Lĩnh vực khác' }
+        { id: 'may', label: 'Công nhân May mặc', icon: <ToolOutlined /> },
+        { id: 'dagiai', label: 'Công nhân Da giày / Túi xách', icon: <ShopOutlined /> },
+        { id: 'dien', label: 'Công nhân Điện / Điện tử', icon: <LaptopOutlined /> },
+        { id: 'cokhi', label: 'Công nhân Cơ khí / Hàn', icon: <BuildOutlined /> },
+        { id: 'xaydung', label: 'Công nhân Xây dựng / Gạch / Đá', icon: <BuildOutlined /> },
+        { id: 'thucpham', label: 'Công nhân Thực phẩm / Thủy sản', icon: <ShopOutlined /> },
+        { id: 'kho', label: 'Nhân viên Kho / Logistic / Vận chuyển', icon: <BoxPlotOutlined /> },
+        { id: 'tudo', label: 'Lao động tự do / Kinh doanh nhỏ', icon: <UserOutlined /> },
+        { id: 'khac', label: 'Lĩnh vực khác', icon: <StarOutlined /> }
     ];
 
     const skillList = [
@@ -66,18 +74,18 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
     ];
 
     const interestList = [
-        { id: 'tech_expert', label: 'Nâng cao trình độ Kỹ thuật chuyên sâu' },
-        { id: 'digital_skills', label: 'Phát triển Kỹ năng số & AI' },
-        { id: 'finance', label: 'Kỹ năng sống & Quản lý tài chính cá nhân' },
-        { id: 'health', label: 'Sức khỏe lao động, Yoga & Dinh dưỡng' },
-        { id: 'family', label: 'Nuôi dạy con cái & Hạnh phúc gia đình' },
-        { id: 'startup', label: 'Khởi nghiệp & Bán hàng online' }
+        { id: 'tech_expert', label: 'Nâng cao trình độ Kỹ thuật chuyên sâu', icon: <ToolOutlined /> },
+        { id: 'digital_skills', label: 'Phát triển Kỹ năng số & AI', icon: <LaptopOutlined /> },
+        { id: 'finance', label: 'Kỹ năng sống & Quản lý tài chính cá nhân', icon: <DollarOutlined /> },
+        { id: 'health', label: 'Sức khỏe lao động, Yoga & Dinh dưỡng', icon: <MedicineBoxOutlined /> },
+        { id: 'family', label: 'Nuôi dạy con cái & Hạnh phúc gia đình', icon: <HeartOutlined /> },
+        { id: 'startup', label: 'Khởi nghiệp & Bán hàng online', icon: <ShopOutlined /> }
     ];
 
     const getDynamicList = (customString, defaultList, type) => {
         if (config && customString) {
             return customString.split(',').map(s => s.trim()).filter(s => s).map(s => {
-                let icon = type === 'goal' ? <DollarOutlined /> : type === 'skill' ? <ToolOutlined /> : null;
+                let icon = type === 'goal' ? <DollarOutlined /> : type === 'skill' ? <ToolOutlined /> : type === 'interest' ? <StarOutlined /> : <UserOutlined />;
                 return { id: s, label: s, icon };
             });
         }
@@ -118,12 +126,17 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                 .map(s => s.label)
                 .join(', ');
 
+            const ageLabel = ageGroups.find(a => a.id === ageGroup)?.label || ageGroup;
+            const jobLabel = currentJobs.find(j => j.id === job)?.label || job;
+            const goalLabel = currentGoals.find(g => g.id === goal)?.label || goal;
+
             await api.put('/user/me', {
-                job: currentJobs.find(j => j.id === job)?.label || job,
-                goals: currentGoals.find(g => g.id === goal)?.label || goal,
+                job: jobLabel,
+                goals: goalLabel,
                 interests: interestLabels,
                 skills: skillLabels,
-                level: level
+                level: level,
+                ageGroup: ageLabel
             });
             onComplete();
         } catch (err) {
@@ -147,9 +160,9 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                 
                 {/* Progress Indicators */}
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginBottom: 24 }}>
-                    {[1, 2, 3, 4, 5].map(s => (
+                    {[1, 2, 3, 4, 5, 6].map(s => (
                         <div key={s} style={{ 
-                            width: 40, height: 4, 
+                            width: 35, height: 4, 
                             borderRadius: 2, 
                             backgroundColor: s <= step ? '#1890ff' : '#f0f0f0',
                             transition: 'all 0.3s'
@@ -159,8 +172,50 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
 
                 {step === 1 ? (
                     <>
-                        <Title level={3}>Chào mừng anh chị em!</Title>
-                        <Text type="secondary">Mục tiêu học tập lớn nhất của bạn là gì?</Text>
+                        <Title level={3}>Chào mừng bạn đến với Nền tảng học tập!</Title>
+                        <Text type="secondary">Vui lòng chọn nhóm tuổi của bạn</Text>
+                        <div style={{ marginTop: 24 }}>
+                            <Flex vertical gap="small">
+                                {ageGroups.map(a => (
+                                    <Card 
+                                        key={a.id}
+                                        hoverable 
+                                        size="small"
+                                        onClick={() => setAgeGroup(a.id)}
+                                        style={{ 
+                                            textAlign: 'left', 
+                                            borderColor: ageGroup === a.id ? '#1890ff' : '#f0f0f0',
+                                            background: ageGroup === a.id ? '#f0f7ff' : '#fff',
+                                            padding: '8px 16px',
+                                            borderRadius: 12
+                                        }}
+                                    >
+                                        <Flex align="center" gap="middle">
+                                            <span style={{ fontSize: 24, color: '#1890ff' }}>{a.icon}</span>
+                                            <div>
+                                                <div style={{ fontWeight: 'bold', fontSize: 15 }}>{a.label}</div>
+                                                <Text type="secondary" style={{ fontSize: 12 }}>{a.desc}</Text>
+                                            </div>
+                                        </Flex>
+                                    </Card>
+                                ))}
+                            </Flex>
+                        </div>
+                        <Button 
+                            type="primary" 
+                            block 
+                            size="large" 
+                            disabled={!ageGroup} 
+                            onClick={() => setStep(2)}
+                            style={{ marginTop: 32, borderRadius: 8, height: 45 }}
+                        >
+                            Tiếp theo
+                        </Button>
+                    </>
+                ) : step === 2 ? (
+                    <>
+                        <Title level={3}>Mục tiêu học tập lớn nhất của bạn là gì?</Title>
+                        <Text type="secondary">Chọn mục tiêu để hệ thống cá nhân hóa gợi ý</Text>
                         <div style={{ marginTop: 24 }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                                 {currentGoals.map(g => (
@@ -173,7 +228,8 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                                             textAlign: 'left', 
                                             borderColor: goal === g.id ? '#1890ff' : '#f0f0f0',
                                             background: goal === g.id ? '#f0f7ff' : '#fff',
-                                            padding: '8px'
+                                            padding: '8px',
+                                            borderRadius: 12
                                         }}
                                     >
                                         <Flex vertical align="center" gap="small">
@@ -184,54 +240,13 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                                 ))}
                             </div>
                         </div>
-                        <Button 
-                            type="primary" 
-                            block 
-                            size="large" 
-                            disabled={!goal} 
-                            onClick={() => setStep(2)}
-                            style={{ marginTop: 32, borderRadius: 8, height: 45 }}
-                        >
-                            Tiếp theo
-                        </Button>
-                    </>
-                ) : step === 2 ? (
-                    <>
-                        <Title level={3}>Nghề nghiệp hiện tại</Title>
-                        <Text type="secondary">Vui lòng chọn lĩnh vực bạn đang làm việc</Text>
-                        <div style={{ marginTop: 24, maxHeight: '350px', overflowY: 'auto', paddingRight: 8 }} className="custom-scrollbar">
-                            <Radio.Group 
-                                value={job} 
-                                onChange={(e) => setJob(e.target.value)}
-                                style={{ width: '100%' }}
-                            >
-                                <Flex vertical gap="small">
-                                    {currentJobs.map(j => (
-                                        <Radio.Button 
-                                            key={j.id} 
-                                            value={j.id} 
-                                            style={{ 
-                                                width: '100%', 
-                                                height: 'auto', 
-                                                padding: '10px 16px', 
-                                                borderRadius: 8, 
-                                                textAlign: 'left',
-                                                marginBottom: 4
-                                            }}
-                                        >
-                                            <Text strong={job === j.id}>{j.label}</Text>
-                                        </Radio.Button>
-                                    ))}
-                                </Flex>
-                            </Radio.Group>
-                        </div>
-                        <Flex style={{ marginTop: 24, width: '100%' }} gap="small">
+                        <Flex style={{ marginTop: 32, width: '100%' }} gap="small">
                             <Button type="default" onClick={() => setStep(1)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
                             <Button 
                                 type="primary" 
                                 style={{ flex: 1, borderRadius: 8, height: 45 }}
                                 size="large" 
-                                disabled={!job} 
+                                disabled={!goal} 
                                 onClick={() => setStep(3)}
                             >
                                 Tiếp theo
@@ -239,6 +254,47 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                         </Flex>
                     </>
                 ) : step === 3 ? (
+                    <>
+                        <Title level={3}>Nghề nghiệp / Lĩnh vực công việc</Title>
+                        <Text type="secondary">Chọn lĩnh vực bạn đang làm việc để AI định hướng khóa học tốt hơn</Text>
+                        <div style={{ marginTop: 24, maxHeight: '320px', overflowY: 'auto', paddingRight: 8 }} className="custom-scrollbar">
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                {currentJobs.map(j => (
+                                    <Card 
+                                        key={j.id}
+                                        hoverable 
+                                        size="small"
+                                        onClick={() => setJob(j.id)}
+                                        style={{ 
+                                            textAlign: 'left', 
+                                            borderColor: job === j.id ? '#1890ff' : '#f0f0f0',
+                                            background: job === j.id ? '#f0f7ff' : '#fff',
+                                            borderRadius: 10,
+                                            padding: '8px'
+                                        }}
+                                    >
+                                        <Flex align="center" gap="small" style={{ minHeight: '34px' }}>
+                                            <span style={{ fontSize: 18, color: '#1890ff' }}>{j.icon}</span>
+                                            <Text strong style={{ fontSize: 12 }}>{j.label}</Text>
+                                        </Flex>
+                                    </Card>
+                                ))}
+                            </div>
+                        </div>
+                        <Flex style={{ marginTop: 24, width: '100%' }} gap="small">
+                            <Button type="default" onClick={() => setStep(2)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
+                            <Button 
+                                type="primary" 
+                                style={{ flex: 1, borderRadius: 8, height: 45 }}
+                                size="large" 
+                                disabled={!job} 
+                                onClick={() => setStep(4)}
+                            >
+                                Tiếp theo
+                            </Button>
+                        </Flex>
+                    </>
+                ) : step === 4 ? (
                     <>
                         <Title level={3}>Kỹ năng sẵn có</Title>
                         <Text type="secondary">Bạn đã thuần thục những kỹ năng nào? (Chọn nhiều mục)</Text>
@@ -268,50 +324,55 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                              </div>
                         </div>
                         <Flex style={{ marginTop: 32, width: '100%' }} gap="small">
-                            <Button type="default" onClick={() => setStep(2)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
-                            <Button 
-                                type="primary" 
-                                style={{ flex: 1, borderRadius: 8, height: 45 }}
-                                size="large" 
-                                onClick={() => setStep(4)}
-                                disabled={skills.length === 0}
-                            >
-                                Tiếp theo
-                            </Button>
-                        </Flex>
-                    </>
-                ) : step === 4 ? (
-                    <>
-                        <Title level={3}>Bạn quan tâm điều gì?</Title>
-                        <Text type="secondary">Chúng tôi sẽ dùng thông tin này để gợi ý lộ trình phù hợp</Text>
-                        <div style={{ marginTop: 24 }}>
-                             <Flex wrap="wrap" gap="small" justify="center" style={{ gap: '12px' }}>
-                                {currentInterests.map(i => (
-                                    <Tag.CheckableTag 
-                                        key={i.id}
-                                        checked={interests.includes(i.id)}
-                                        onChange={() => toggleInterest(i.id)}
-                                        style={{ 
-                                            padding: '10px 20px', 
-                                            fontSize: 14, 
-                                            borderRadius: 25, 
-                                            border: '1px solid #d9d9d9',
-                                            margin: 0,
-                                            backgroundColor: interests.includes(i.id) ? '#1890ff' : 'white'
-                                        }}
-                                    >
-                                        {i.label}
-                                    </Tag.CheckableTag>
-                                ))}
-                             </Flex>
-                        </div>
-                        <Flex style={{ marginTop: 32, width: '100%' }} gap="small">
                             <Button type="default" onClick={() => setStep(3)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
                             <Button 
                                 type="primary" 
                                 style={{ flex: 1, borderRadius: 8, height: 45 }}
                                 size="large" 
                                 onClick={() => setStep(5)}
+                                disabled={skills.length === 0}
+                            >
+                                Tiếp theo
+                            </Button>
+                        </Flex>
+                    </>
+                ) : step === 5 ? (
+                    <>
+                        <Title level={3}>Bạn quan tâm điều gì nhất?</Title>
+                        <Text type="secondary">Chọn các chủ đề khiến bạn thấy hứng thú học hỏi (Chọn nhiều mục)</Text>
+                        <div style={{ marginTop: 24 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                {currentInterests.map(i => (
+                                    <div 
+                                        key={i.id}
+                                        onClick={() => toggleInterest(i.id)}
+                                        style={{ 
+                                            padding: '14px 12px', 
+                                            borderRadius: 12, 
+                                            border: '1px solid',
+                                            borderColor: interests.includes(i.id) ? '#1890ff' : '#e8e8e8',
+                                            background: interests.includes(i.id) ? '#f0f7ff' : '#fff',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 10,
+                                            transition: 'all 0.2s',
+                                            textAlign: 'left'
+                                        }}
+                                    >
+                                        <span style={{ fontSize: 20, color: interests.includes(i.id) ? '#1890ff' : '#8c8c8c' }}>{i.icon}</span>
+                                        <Text style={{ fontSize: 12.5 }} strong={interests.includes(i.id)}>{i.label}</Text>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        <Flex style={{ marginTop: 32, width: '100%' }} gap="small">
+                            <Button type="default" onClick={() => setStep(4)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
+                            <Button 
+                                type="primary" 
+                                style={{ flex: 1, borderRadius: 8, height: 45 }}
+                                size="large" 
+                                onClick={() => setStep(6)}
                                 disabled={interests.length === 0}
                             >
                                 Tiếp theo
@@ -321,48 +382,82 @@ const OnboardingModal = ({ visible, onComplete, user }) => {
                 ) : (
                     <>
                         <div style={{ padding: '0 10px' }}>
-                            <Title level={3}>Tự đánh giá trình độ</Title>
+                            <Title level={3}>Tự đánh giá trình độ hiện tại</Title>
                             <Text type="secondary">Anh/chị tự thấy mức độ am hiểu công nghệ của mình ở mức nào?</Text>
                             <div style={{ marginTop: 24 }}>
-                                <Radio.Group 
-                                    value={level} 
-                                    onChange={(e) => setLevel(e.target.value)}
-                                    style={{ width: '100%' }}
-                                >
-                                    <Flex vertical gap="small">
-                                        <Radio.Button value="Cơ bản" style={{ height: 'auto', padding: '16px', borderRadius: 12, textAlign: 'left', marginBottom: 8 }}>
-                                            <Flex align="center" gap="middle">
-                                                <StarOutlined style={{ fontSize: 24, color: '#faad14' }} />
-                                                <div>
-                                                    <div style={{ fontWeight: 'bold', fontSize: 16 }}>Cơ bản / Mới bắt đầu</div>
-                                                    <Text type="secondary">Mới bắt đầu làm quen, cần hướng dẫn chi tiết</Text>
-                                                </div>
+                                <Flex vertical gap="small">
+                                    <Card 
+                                        hoverable 
+                                        size="small"
+                                        onClick={() => setLevel("Cơ bản")}
+                                        style={{ 
+                                            textAlign: 'left', 
+                                            borderColor: level === "Cơ bản" ? '#1890ff' : '#f0f0f0',
+                                            background: level === "Cơ bản" ? '#f0f7ff' : '#fff',
+                                            padding: '10px 16px',
+                                            borderRadius: 12
+                                        }}
+                                    >
+                                        <Flex align="center" gap="middle">
+                                            <StarOutlined style={{ fontSize: 24, color: '#faad14' }} />
+                                            <div>
+                                                <div style={{ fontWeight: 'bold', fontSize: 16 }}>Cơ bản / Mới bắt đầu</div>
+                                                <Text type="secondary" style={{ fontSize: 12 }}>Mới bắt đầu làm quen, cần hướng dẫn chi tiết từng bước</Text>
+                                            </div>
+                                        </Flex>
+                                    </Card>
+                                    <Card 
+                                        hoverable 
+                                        size="small"
+                                        onClick={() => setLevel("Trung cấp")}
+                                        style={{ 
+                                            textAlign: 'left', 
+                                            borderColor: level === "Trung cấp" ? '#1890ff' : '#f0f0f0',
+                                            background: level === "Trung cấp" ? '#f0f7ff' : '#fff',
+                                            padding: '10px 16px',
+                                            borderRadius: 12
+                                        }}
+                                    >
+                                        <Flex align="center" gap="middle">
+                                            <Flex gap={2}>
+                                                <StarOutlined style={{ fontSize: 22, color: '#faad14' }} />
+                                                <StarOutlined style={{ fontSize: 22, color: '#faad14' }} />
                                             </Flex>
-                                        </Radio.Button>
-                                        <Radio.Button value="Trung cấp" style={{ height: 'auto', padding: '16px', borderRadius: 12, textAlign: 'left', marginBottom: 8 }}>
-                                            <Flex align="center" gap="middle">
-                                                <StarOutlined style={{ fontSize: 24, color: '#faad14' }} /><StarOutlined style={{ fontSize: 24, color: '#faad14', marginLeft: -24 }} />
-                                                <div>
-                                                    <div style={{ fontWeight: 'bold', fontSize: 16 }}>Trung cấp / Khá tốt</div>
-                                                    <Text type="secondary">Đã biết dùng smartphone/máy tính ổn định</Text>
-                                                </div>
+                                            <div>
+                                                <div style={{ fontWeight: 'bold', fontSize: 16 }}>Trung cấp / Khá tốt</div>
+                                                <Text type="secondary" style={{ fontSize: 12 }}>Đã biết sử dụng các phần mềm, Zalo, ứng dụng cơ bản</Text>
+                                            </div>
+                                        </Flex>
+                                    </Card>
+                                    <Card 
+                                        hoverable 
+                                        size="small"
+                                        onClick={() => setLevel("Nâng cao")}
+                                        style={{ 
+                                            textAlign: 'left', 
+                                            borderColor: level === "Nâng cao" ? '#1890ff' : '#f0f0f0',
+                                            background: level === "Nâng cao" ? '#f0f7ff' : '#fff',
+                                            padding: '10px 16px',
+                                            borderRadius: 12
+                                        }}
+                                    >
+                                        <Flex align="center" gap="middle">
+                                            <Flex gap={2}>
+                                                <StarOutlined style={{ fontSize: 20, color: '#faad14' }} />
+                                                <StarOutlined style={{ fontSize: 20, color: '#faad14' }} />
+                                                <StarOutlined style={{ fontSize: 20, color: '#faad14' }} />
                                             </Flex>
-                                        </Radio.Button>
-                                        <Radio.Button value="Nâng cao" style={{ height: 'auto', padding: '16px', borderRadius: 12, textAlign: 'left' }}>
-                                            <Flex align="center" gap="middle">
-                                                <StarOutlined style={{ fontSize: 24, color: '#faad14' }} /><StarOutlined style={{ fontSize: 24, color: '#faad14', marginLeft: -24 }} /><StarOutlined style={{ fontSize: 24, color: '#faad14', marginLeft: -24 }} />
-                                                <div>
-                                                    <div style={{ fontWeight: 'bold', fontSize: 16 }}>Nâng cao / Chuyên gia</div>
-                                                    <Text type="secondary">Thành thạo ứng dụng công nghệ & AI vào công việc</Text>
-                                                </div>
-                                            </Flex>
-                                        </Radio.Button>
-                                    </Flex>
-                                </Radio.Group>
+                                            <div>
+                                                <div style={{ fontWeight: 'bold', fontSize: 16 }}>Nâng cao / Chuyên gia</div>
+                                                <Text type="secondary" style={{ fontSize: 12 }}>Thành thạo công nghệ, tự tin ứng dụng AI vào học tập & làm việc</Text>
+                                            </div>
+                                        </Flex>
+                                    </Card>
+                                </Flex>
                             </div>
                         </div>
                         <Flex style={{ marginTop: 32, width: '100%' }} gap="small">
-                            <Button type="default" onClick={() => setStep(4)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
+                            <Button type="default" onClick={() => setStep(5)} style={{ width: '35%', borderRadius: 8, height: 45 }}>Quay lại</Button>
                             <Button 
                                 type="primary" 
                                 style={{ flex: 1, borderRadius: 8, height: 45 }}

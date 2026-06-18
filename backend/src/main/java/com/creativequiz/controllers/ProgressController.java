@@ -151,6 +151,15 @@ public class ProgressController {
         return ResponseEntity.ok(progressService.getMyEnrollmentsProgress(currentUserId));
     }
 
+    @PostMapping("/retake/{courseId}")
+    public ResponseEntity<?> retakeCourse(@PathVariable Long courseId) {
+        Long currentUserId = com.creativequiz.security.SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
+
+        progressService.resetCourseForRetake(currentUserId, courseId);
+        return ResponseEntity.ok().build();
+    }
+
     @GetMapping("/leaderboard")
     public ResponseEntity<?> getLeaderboard() {
         Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();

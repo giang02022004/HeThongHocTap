@@ -10,8 +10,10 @@ public class CourseRequest {
     private String imageUrl;
     private Long categoryId;
     private String level;
+    private Boolean requireFaceVerification;
     private List<LessonRequest> lessons;
     private List<QuizRequest> quizzes;
+
 
     @Data
     public static class LessonRequest {

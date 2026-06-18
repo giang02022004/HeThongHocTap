@@ -1,0 +1,49 @@
+@startuml
+title Sơ đồ Trạng thái (State Machine): Quá trình Làm bài kiểm tra
+
+skinparam state {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor #333333
+}
+
+[*] --> INIT : Chọn làm bài
+
+state INIT {
+    INIT : Hệ thống nạp câu hỏi
+    INIT : Gọi AI sinh câu hỏi (nếu thiếu)
+}
+
+INIT --> IN_PROGRESS : Tải ngân hàng câu hỏi thành công
+
+state IN_PROGRESS {
+    IN_PROGRESS : Hiển thị câu hỏi
+    IN_PROGRESS : Theo dõi thời gian làm bài (Countdown)
+    IN_PROGRESS : Lưu nháp kết quả chọn
+}
+
+IN_PROGRESS --> SUBMITTED : Người học nộp bài hoặc Hết giờ
+
+state SUBMITTED {
+    SUBMITTED : Ghi nhận đáp án
+    SUBMITTED : Khóa bài thi
+}
+
+SUBMITTED --> GRADING : Bắt đầu chấm điểm
+
+state GRADING {
+    GRADING : Đối chiếu key đáp án
+    GRADING : Chấm điểm tự động
+    GRADING : Lưu kết quả & Cập nhật tiến độ
+}
+
+GRADING --> COMPLETED : Chấm điểm xong
+
+state COMPLETED {
+    COMPLETED : Trả về điểm số
+    COMPLETED : Hiển thị chi tiết đúng/sai
+}
+
+COMPLETED --> [*] : Kết thúc bài kiểm tra
+
+@enduml

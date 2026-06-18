@@ -17,4 +17,5 @@ public class AIUserContextDTO {
     private String goals;
     private String behavior_summary;
     private String performance_summary;
+    private String age_group;
 }

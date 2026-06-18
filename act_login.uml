@@ -1,0 +1,33 @@
+@startuml
+title Sơ đồ Hoạt động: Đăng nhập (Swimlane)
+skinparam linetype ortho
+
+|User|
+start
+:Vào trang đăng nhập;
+
+if (Hành động?) then (Thoát)
+  :Thoát khỏi trang đăng nhập;
+  stop
+else (Đăng nhập)
+  |User|
+  repeat
+    :Nhập username/password;
+    :Nhấn nút đăng nhập;
+    
+    |Hệ thống|
+    :Kiểm tra thông tin\nđăng nhập;
+    
+    if (Hợp lệ?) then (Sai)
+      :Hiển thị thông báo lỗi;
+    else (Đúng)
+      :Chuyển đến trang\nngười dùng phù hợp;
+      break
+    endif
+    
+    |User|
+  repeat while (Thử lại?) is (Có)
+  -> Không;
+  stop
+endif
+@enduml

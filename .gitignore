@@ -34,3 +34,11 @@ ai-service/venv/
 ai-service/__pycache__/
 *.pyc
 *.pyo
+
+# Env and logs
+.env
+*.env
+*.gz
+*.log*
+backend/app.log*
+app.log*

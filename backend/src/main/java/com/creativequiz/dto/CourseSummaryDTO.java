@@ -12,4 +12,5 @@ public class CourseSummaryDTO {
     private String title;
     private String description;
     private String level;
+    private String imageUrl;
 }

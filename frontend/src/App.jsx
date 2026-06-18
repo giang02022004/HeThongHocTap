@@ -14,6 +14,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminRoute from './components/common/AdminRoute';
 import Profile from './pages/Profile';
 import Certificate from './pages/Certificate';
+import LearningAnalytics from './pages/LearningAnalytics';
 import AIChatBot from './components/AIChatBot';
 
 // Wrapper component to enable AnimatePresence with useLocation
@@ -61,6 +62,11 @@ const AnimatedRoutes = () => {
         <Route path="/profile" element={
           <PrivateRoute>
             <Profile />
+          </PrivateRoute>
+        } />
+        <Route path="/analytics" element={
+          <PrivateRoute>
+            <LearningAnalytics />
           </PrivateRoute>
         } />
         <Route path="/certificate/:courseId" element={

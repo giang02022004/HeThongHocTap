@@ -1,0 +1,8 @@
+{
+  "appId": "com.creativequiz.mobile",
+  "appName": "HocTapLSM",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true
+  }
+}

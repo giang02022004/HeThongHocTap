@@ -1,0 +1,32 @@
+@startuml
+title Sơ đồ tuần tự: Đánh giá khóa học
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Chọn mục Đánh giá khóa học
+activate FE
+FE -> BE : Yêu cầu kiểm tra tiến độ học
+activate BE
+BE -> DB : Truy vấn điều kiện đánh giá
+activate DB
+DB --> BE : Xác nhận học viên đủ điều kiện
+deactivate DB
+BE --> FE : Cho phép gửi đánh giá
+deactivate BE
+
+FE --> User : Hiển thị biểu mẫu (Số sao, Bình luận)
+User -> FE : Gửi thông tin đánh giá
+FE -> BE : Gửi dữ liệu
+activate BE
+BE -> DB : Lưu trữ đánh giá vào hệ thống
+activate DB
+DB --> BE : Xác nhận lưu thành công
+deactivate DB
+BE --> FE : Thông báo thành công
+deactivate BE
+FE --> User : Cập nhật danh sách đánh giá
+deactivate FE
+@enduml

@@ -1,0 +1,49 @@
+@startuml
+title Sơ đồ Hoạt động: Tạo lộ trình học tập bằng AI (Swimlane)
+skinparam linetype ortho
+
+|Học viên|
+start
+:Truy cập chức năng "Lộ trình AI";
+
+|Hệ thống|
+:Kiểm tra hồ sơ cá nhân;
+if (Hồ sơ đầy đủ?) then (Chưa đủ)
+  |Học viên|
+  :Cập nhật Nghề nghiệp, Kỹ năng, Mục tiêu;
+  |Hệ thống|
+  :Lưu thông tin hồ sơ;
+else (Đã đủ)
+endif
+
+|Học viên|
+:Xác nhận tạo lộ trình;
+
+|Hệ thống|
+:Đóng gói dữ liệu hồ sơ;
+:Gửi yêu cầu qua API tới AI Service;
+
+|Hệ thống AI (LLM)|
+:Phân tích dữ liệu người dùng;
+:Xây dựng các giai đoạn học tập;
+:Đề xuất khóa học phù hợp;
+:Trả về cấu trúc dữ liệu JSON;
+
+|Hệ thống|
+:Phân tích JSON (Parsing);
+:Render giao diện Lộ trình trực quan (Roadmap UI);
+
+|Học viên|
+:Xem và Đánh giá lộ trình;
+if (Đồng ý lưu?) then (Có)
+  |Hệ thống|
+  :Lưu lộ trình vào DB;
+  :Kích hoạt khóa học đầu tiên;
+else (Không)
+  |Học viên|
+  :Yêu cầu tạo lại hoặc Tùy chỉnh thêm;
+  note right: Quay lại bước xác nhận tạo lộ trình
+endif
+
+stop
+@enduml

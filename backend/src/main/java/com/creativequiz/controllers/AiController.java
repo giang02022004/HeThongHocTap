@@ -57,6 +57,12 @@ public class AiController {
     private EnrollmentRepository enrollmentRepository;
 
     @Autowired
+    private com.creativequiz.services.RecommendationService recommendationService;
+
+    @Autowired
+    private com.creativequiz.repository.CourseRepository courseRepository;
+
+    @Autowired
     private com.creativequiz.services.ProgressService progressService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -73,10 +79,18 @@ public class AiController {
         // 1. Kiểm tra cache trong DB
         if (user.getAiRoadmap() != null && !user.getAiRoadmap().isEmpty()) {
             try {
-                Map<String, Object> cachedRoadmap = objectMapper.readValue(user.getAiRoadmap(), new TypeReference<Map<String, Object>>() {});
-                return ResponseEntity.ok(cachedRoadmap);
+                // Thử parse linh hoạt (có thể là Map hoặc List)
+                Object cachedData = objectMapper.readValue(user.getAiRoadmap(), Object.class);
+                if (cachedData instanceof Map) {
+                    return ResponseEntity.ok(cachedData);
+                } else if (cachedData instanceof List) {
+                    // Nếu là list cũ, bọc lại cho đúng chuẩn mới
+                    Map<String, Object> wrapped = new HashMap<>();
+                    wrapped.put("roadmap", cachedData);
+                    return ResponseEntity.ok(wrapped);
+                }
             } catch (Exception e) {
-                // Nếu parse lỗi, tiếp tục gọi AI mới
+                logger.warn("Cache roadmap parse error, regenerating...");
             }
         }
 
@@ -108,23 +122,60 @@ public class AiController {
 
             // Chỉ gợi ý khóa học user có quyền truy cập (public + private của công ty mình)
             List<Course> physicalCourses = courseService.getAvailableCoursesForUser(companyId).stream()
+                .filter(c -> c.getStatus() == null || !c.getStatus().equals("deleted"))
                 .filter(c -> !enrolledIds.contains(c.getId()))
                 .collect(Collectors.toList());
 
             List<CourseSummaryDTO> courses = physicalCourses.stream()
-                .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
+                .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), "", c.getLevel(), ""))
                 .collect(Collectors.toList());
                 
             String performanceSummary = progressService.getPerformanceSummary(user.getId());
+            logger.info("Calling AI Roadmap with {} courses and summary length: {}", courses.size(), performanceSummary.length());
             Map<String, Object> roadmap = aiClient.getRoadmap(user, courses, performanceSummary);
+            logger.info("AI Roadmap response received: {}", roadmap != null ? "YES" : "NULL");
             
             if (roadmap != null && !roadmap.containsKey("error")) {
-                logger.info("Saving new AI roadmap for user ID: {}", user.getId());
-                user.setAiRoadmap(objectMapper.writeValueAsString(roadmap));
-                userRepository.save(user);
-                logger.info("Successfully saved roadmap for user ID: {}", user.getId());
-            } else {
-                logger.warn("AI service returned error or null for user ID: {}", user.getId());
+                // Ánh xạ ID sang đối tượng Course đầy đủ để Frontend hiển thị luôn
+                if (roadmap.get("roadmap") instanceof List) {
+                    List<Map<String, Object>> weeks = (List<Map<String, Object>>) roadmap.get("roadmap");
+                    for (Map<String, Object> week : weeks) {
+                        if (week.containsKey("course_ids")) {
+                            List<?> ids = (List<?>) week.get("course_ids");
+                            List<Map<String, Object>> resolvedCourses = new ArrayList<>();
+                            for (Object idObj : ids) {
+                                try {
+                                    Long cid = Long.valueOf(idObj.toString());
+                                    courseRepository.findById(cid).ifPresent(c -> {
+                                        Map<String, Object> cMap = new HashMap<>();
+                                        cMap.put("id", c.getId());
+                                        cMap.put("title", c.getTitle());
+                                        cMap.put("imageUrl", c.getImageUrl());
+                                        cMap.put("level", c.getLevel());
+                                        resolvedCourses.add(cMap);
+                                    });
+                                } catch (Exception e) {
+                                    logger.warn("Could not resolve course ID: {}", idObj);
+                                }
+                            }
+                            week.put("resolvedCourses", resolvedCourses);
+                        }
+                    }
+                }
+
+                // CHỈ LƯU VÀO DATABASE NẾU LỘ TRÌNH CÓ DỮ LIỆU THẬT
+                boolean hasData = false;
+                if (roadmap.get("roadmap") instanceof List) {
+                    List<?> list = (List<?>) roadmap.get("roadmap");
+                    if (!list.isEmpty()) hasData = true;
+                }
+
+                if (hasData) {
+                    logger.info("Saving new AI roadmap for user ID: {}", user.getId());
+                    user.setAiRoadmap(objectMapper.writeValueAsString(roadmap));
+                    userRepository.save(user);
+                    logger.info("Successfully saved roadmap for user ID: {}", user.getId());
+                }
             }
             
             return ResponseEntity.ok(roadmap);
@@ -140,26 +191,25 @@ public class AiController {
         Long currentUserId = SecurityUtils.getCurrentUserId();
         if (currentUserId == null) return ResponseEntity.status(401).body("Chưa đăng nhập!");
 
-        Optional<User> user = userRepository.findById(currentUserId);
-        // Lấy companyId để lọc khóa học phù hợp với user
-        Long companyId = com.creativequiz.security.SecurityUtils.getCurrentCompanyId();
+        Map<String, Object> result = recommendationService.getSmartRecommendations(currentUserId);
+        return ResponseEntity.ok(result);
+    }
 
-        // Lấy danh sách ID các khóa học đã đăng ký để lọc bỏ
-        Set<Long> enrolledIds = enrollmentRepository.findByUserId(currentUserId).stream()
-            .map(en -> en.getCourse().getId())
-            .collect(Collectors.toSet());
+    @PostMapping("/vision")
+    public ResponseEntity<?> analyzeImageWithVision(@RequestBody Map<String, String> payload) {
+        String prompt = payload.get("prompt");
+        String imageBase64 = payload.get("image"); // frontend sends base64 without prefix
 
-        // Chỉ gợi ý khóa học user có quyền truy cập
-        List<Course> physicalCourses = courseService.getAvailableCoursesForUser(companyId).stream()
-            .filter(c -> !enrolledIds.contains(c.getId()))
-            .collect(Collectors.toList());
+        if (prompt == null || imageBase64 == null) {
+            return ResponseEntity.badRequest().body("Thiếu prompt hoặc ảnh!");
+        }
 
-        List<CourseSummaryDTO> courses = physicalCourses.stream()
-            .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel()))
-            .collect(Collectors.toList());
-            
-        String performanceSummary = progressService.getPerformanceSummary(currentUserId);
-        return ResponseEntity.ok(aiClient.getRecommendations(user.get(), courses, performanceSummary));
+        // Nếu chuỗi base64 có chứa prefix (data:image/png;base64,), hãy xóa nó
+        if (imageBase64.contains(",")) {
+            imageBase64 = imageBase64.split(",")[1];
+        }
+
+        return ResponseEntity.ok(aiClient.getVisionAnalysis(prompt, imageBase64));
     }
 
     @GetMapping("/history")
@@ -216,14 +266,35 @@ public class AiController {
             }
         }
 
-        // 4. Gọi AI Service
-        String aiResponse = aiService.chatWithContextAndHistory(message, contextHistory, lessonContext);
+        // 4. Lấy danh sách khóa học khả dụng để NLP RAG trong Python gợi ý
+        Long companyId = SecurityUtils.getCurrentCompanyId();
+        List<Map<String, Object>> availableCourses = new ArrayList<>();
+        try {
+            courseService.getAvailableCoursesForUser(companyId).forEach(c -> {
+                if (c.getStatus() == null || !c.getStatus().equals("deleted")) {
+                    Map<String, Object> cmap = new HashMap<>();
+                    cmap.put("id", c.getId());
+                    cmap.put("title", c.getTitle());
+                    cmap.put("description", c.getDescription());
+                    cmap.put("category", c.getCategory() != null ? c.getCategory().getName() : "");
+                    cmap.put("imageUrl", c.getImageUrl());
+                    availableCourses.add(cmap);
+                }
+            });
+        } catch (Exception e) {}
+
+        // 5. Gọi AI Service (Sử dụng Ollama thay vì Gemini)
+        Map<String, Object> aiResponseMap = aiClient.chatWithOllama(message, lessonContext, availableCourses);
+        String aiResponse = "Xin lỗi, tôi đang bận một chút.";
+        if (aiResponseMap != null && aiResponseMap.containsKey("response")) {
+            aiResponse = (String) aiResponseMap.get("response");
+        }
 
         // 5. Lưu phản hồi của AI
         AiChatMessage assistantMsg = new AiChatMessage(user, "assistant", aiResponse);
         chatMessageRepository.save(assistantMsg);
 
-        return ResponseEntity.ok(Map.of("response", aiResponse));
+        return ResponseEntity.ok(aiResponseMap != null ? aiResponseMap : Map.of("response", aiResponse));
     }
 
     @PostMapping("/generate-quiz")

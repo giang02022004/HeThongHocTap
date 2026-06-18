@@ -120,7 +120,9 @@ const UserChatWidget = ({ user }) => {
 
     useEffect(() => {
         fetchHistory();
-        const token = localStorage.getItem('token');
+        const userStr = localStorage.getItem('user');
+        const userObj = userStr ? JSON.parse(userStr) : null;
+        const token = userObj?.token || '';
         chatService.connect(token, (newMsg) => {
             if (newMsg.recalledId) {
                 setMessages((prev) => prev.map((m) =>
@@ -329,7 +331,9 @@ const AdminChatWidget = ({ user }) => {
     }, []);
 
     useEffect(() => {
-        const token = localStorage.getItem('token');
+        const userStr = localStorage.getItem('user');
+        const userObj = userStr ? JSON.parse(userStr) : null;
+        const token = userObj?.token || '';
 
         const handleNewMsg = (msg) => {
             if (msg.recalledId) {

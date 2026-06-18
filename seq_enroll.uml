@@ -1,0 +1,43 @@
+@startuml
+title Sơ đồ tuần tự: Tìm & Đăng ký khóa học (Mức thiết kế tổng quan)
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Truy cập danh sách / Tìm kiếm khóa học
+activate FE
+FE -> BE : Yêu cầu thông tin các khóa học mở
+activate BE
+BE -> DB : Truy vấn danh sách
+activate DB
+DB --> BE : Trả về dữ liệu khóa học
+deactivate DB
+BE --> FE : Gửi danh sách
+deactivate BE
+FE --> User : Hiển thị danh sách khóa học
+
+User -> FE : Xem chi tiết và Nhấn Đăng ký
+FE -> BE : Yêu cầu ghi danh khóa học
+activate BE
+
+BE -> DB : Kiểm tra học viên đã đăng ký chưa
+activate DB
+DB --> BE : Trả về trạng thái đăng ký
+deactivate DB
+
+alt Đã đăng ký
+    BE --> FE : Báo lỗi "Đã đăng ký trước đó"
+else Chưa đăng ký
+    BE -> DB : Lưu thông tin đăng ký & Mở khóa tiến trình học
+    activate DB
+    DB --> BE : Xác nhận lưu thành công
+    deactivate DB
+    BE --> FE : Thông báo đăng ký thành công
+end
+
+FE --> User : Hiển thị thông báo & Chuyển vào bài giảng
+deactivate BE
+deactivate FE
+@enduml

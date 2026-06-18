@@ -23,8 +23,14 @@ import {
   Camera,
   Clock,
   BookOpen,
-  ExternalLink
+  ExternalLink,
+  Activity,
+  TrendingUp,
+  BarChart,
+  PieChart
 } from 'lucide-react';
+
+import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, CartesianGrid } from 'recharts';
 
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -52,6 +58,7 @@ const Profile = () => {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             setProfile(res.data);
+            updateUser(res.data);
             alert('Cập nhật ảnh đại diện thành công!');
         } catch (err) {
             console.error('Upload failed', e);
@@ -120,7 +127,7 @@ const Profile = () => {
         setSaving(true);
         try {
             const res = await api.put('/user/me', formData);
-            const updatedUser = res.data.user;
+            const updatedUser = res.data;
             setProfile(updatedUser);
             updateUser(updatedUser);
             setActiveModal(null);
@@ -171,8 +178,8 @@ const Profile = () => {
         { id: 'career', title: 'Kỹ năng & Sở thích', icon: <Briefcase size={48} />, action: () => setActiveModal('edit') },
         { id: 'security', title: 'Bảo mật', icon: <Shield size={48} />, action: () => setActiveModal('security') },
         { id: 'achievements', title: 'Thành tựu', icon: <Award size={48} />, action: () => { setActiveModal('achievements'); fetchHistory(); } },
+        { id: 'analytics', title: 'Phân tích học tập', icon: <Activity size={48} />, action: () => navigate('/analytics') },
         { id: 'history', title: 'Lịch sử học tập', icon: <History size={48} />, action: () => { setActiveModal('history'); fetchHistory(); } },
-        { id: 'settings', title: 'Cài đặt', icon: <Settings size={48} />, action: () => {} }
     ];
 
     // Calculate Achievement Stats
@@ -298,7 +305,7 @@ const Profile = () => {
                             initial={{ scale: 0.95, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             exit={{ scale: 0.95, opacity: 0 }}
-                            className={`bg-white w-full ${activeModal === 'history' || activeModal === 'achievements' ? 'max-w-2xl' : 'max-w-lg'} rounded-2xl shadow-2xl relative z-10 overflow-hidden`}
+                            className={`bg-white w-full ${activeModal === 'history' || activeModal === 'achievements' ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl shadow-2xl relative z-10 overflow-hidden`}
                         >
                             <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                                 <h3 className="text-lg font-bold">
@@ -503,6 +510,7 @@ const Profile = () => {
                                         </div>
                                     </div>
                                 )}
+
                             </div>
 
                             {(activeModal === 'edit' || activeModal === 'security') && (

@@ -1,0 +1,25 @@
+@startuml
+title Sơ đồ tuần tự: Đăng nhập
+
+actor "Người dùng" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Nhập Tên đăng nhập & Mật khẩu
+activate FE
+FE -> BE : Gửi thông tin đăng nhập
+activate BE
+
+BE -> DB : Truy vấn thông tin tài khoản
+activate DB
+DB --> BE : Trả về dữ liệu
+deactivate DB
+
+BE -> BE : Kiểm tra & Khởi tạo Token
+BE --> FE : Trả về kết quả (Token hoặc Thông báo lỗi)
+deactivate BE
+
+FE --> User : Hiển thị lỗi / Chuyển hướng trang chủ
+deactivate FE
+@enduml

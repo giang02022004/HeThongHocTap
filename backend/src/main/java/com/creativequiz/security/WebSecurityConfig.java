@@ -64,8 +64,15 @@ public class WebSecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(Arrays.asList("http://localhost:5173", "http://192.168.1.8:5173"));
-    configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+    configuration.setAllowedOrigins(Arrays.asList(
+        "http://localhost:5173", 
+        "http://127.0.0.1:5173",
+        "http://192.168.1.13:5173",
+        "http://192.168.1.13",
+        "http://localhost",
+        "capacitor://localhost"
+    ));
+    configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
     configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With", "Accept"));
     configuration.setAllowCredentials(true);
     configuration.setMaxAge(3600L);
@@ -92,6 +99,8 @@ public class WebSecurityConfig {
               .requestMatchers("/api/ai/**").permitAll()
               .requestMatchers("/api/dashboard/stats").permitAll()
               .requestMatchers("/api/test/**").permitAll()
+              .requestMatchers("/api/face/**").permitAll()
+              .requestMatchers("/api/reminders/test-smtp", "/api/reminders/trigger-emails").permitAll()
               .requestMatchers("/ws/**").permitAll()
               .requestMatchers("/h2-console/**").permitAll()
               .requestMatchers("/error").permitAll()

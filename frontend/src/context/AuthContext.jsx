@@ -19,8 +19,11 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.post('/auth/signin', { username, password });
       const userData = response.data;
+      // Đảm bảo token không phải là chuỗi "undefined" hoặc "null"
+      if (userData.token === "undefined" || userData.token === "null") {
+        userData.token = null;
+      }
       console.log('[AuthContext] Signin successful, user data received:', { ...userData, token: userData.token ? 'PRESENT' : 'MISSING' });
-      // Note: jwt is now handled via secure HttpOnly cookie
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
       return userData;

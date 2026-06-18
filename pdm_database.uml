@@ -1,0 +1,248 @@
+@startuml
+title Sơ đồ Cơ sở Dữ liệu Mức Vật lý (Physical Data Model - PDM)
+
+' Định dạng giao diện chuẩn PDM
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam class {
+    BackgroundColor White
+    BorderColor #1a1a1a
+    ArrowColor #2c3e50
+    HeaderBackgroundColor #f4f6f7
+}
+skinparam DefaultFontName Arial
+skinparam PackageBackgroundColor #ffffff
+skinparam PackageBorderColor #bdc3c7
+skinparam PackageFontColor #2c3e50
+
+' Định nghĩa dạng Table cho PDM
+!define Table(name,desc) class name as "desc" << (T,#e8f4f8) >>
+!define primary_key(x) <u>x</u>
+!define foreign_key(x) <i>x</i>
+
+hide methods
+hide circle
+
+' ================================
+' KHAI BÁO CÁC BẢNG (TABLES) THEO NHÓM
+' ================================
+
+package "Hệ thống & Tổ chức" {
+    Table(CONG_TY, "cong_ty") {
+      primary_key(id) : bigint(20) [PK]
+      ten_cong_ty : varchar(255) [NN]
+      ten_mien_phu : varchar(255) [UQ]
+      logo_url : varchar(500)
+      mau_chu_dao : varchar(255)
+      trang_thai : varchar(255)
+      custom_goals : mediumtext
+      custom_interests : mediumtext
+      custom_jobs : mediumtext
+      custom_skills : mediumtext
+      ngay_tao : datetime
+    }
+
+    Table(DANH_MUC, "danh_muc") {
+      primary_key(id) : bigint(20) [PK]
+      ten_danh_muc : varchar(255) [NN]
+      mo_ta : mediumtext
+      trang_thai : varchar(255)
+      is_private : tinyint(1) [DF=0]
+      foreign_key(danh_muc_cha_id) : bigint(20) [FK]
+      foreign_key(company_id) : bigint(20) [FK]
+    }
+}
+
+package "Người dùng" {
+    Table(NGUOI_DUNG, "nguoi_dung") {
+      primary_key(id) : bigint(20) [PK]
+      ten : varchar(255) [NN]
+      email : varchar(255) [UQ, NN]
+      mat_khau : varchar(255) [NN]
+      vai_tro : varchar(50) [NN]
+      cap_do : varchar(50)
+      so_thich : mediumtext
+      ky_nang : mediumtext
+      cong_viec : varchar(255)
+      muc_tieu : mediumtext
+      avatar : varchar(500)
+      tom_tat_hanh_vi : mediumtext
+      trang_thai : varchar(50) [DF='hoat_dong']
+      ngay_tao : timestamp [DF=CURRENT_TIMESTAMP]
+      foreign_key(company_id) : bigint(20) [FK]
+    }
+}
+
+package "Học liệu" {
+    Table(KHOA_HOC, "khoa_hoc") {
+      primary_key(id) : bigint(20) [PK]
+      ten_khoa_hoc : varchar(255) [NN]
+      mo_ta : mediumtext
+      cap_do : varchar(50)
+      hinh_anh : varchar(500)
+      is_private : tinyint(1) [DF=0]
+      trang_thai : varchar(50) [DF='hoat_dong']
+      ngay_tao : timestamp [DF=CURRENT_TIMESTAMP]
+      foreign_key(category_id) : bigint(20) [FK]
+      foreign_key(company_id) : bigint(20) [FK]
+    }
+
+    Table(BAI_HOC, "bai_hoc") {
+      primary_key(id) : bigint(20) [PK]
+      tieu_de : varchar(255) [NN]
+      noi_dung : mediumtext
+      thu_tu : int(11)
+      foreign_key(khoa_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(VIDEO_BAI_HOC, "video_bai_hoc") {
+      primary_key(id) : bigint(20) [PK]
+      tieu_de : varchar(255)
+      duong_dan_video : varchar(500) [NN]
+      hinh_thu_nho : varchar(500)
+      thoi_luong : int(11)
+      foreign_key(bai_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(NOI_DUNG_DOC, "noi_dung_doc") {
+      primary_key(id) : bigint(20) [PK]
+      noi_dung : mediumtext [NN]
+      foreign_key(bai_hoc_id) : bigint(20) [FK]
+    }
+}
+
+package "Đánh giá" {
+    Table(BAI_KIEM_TRA, "bai_kiem_tra") {
+      primary_key(id) : bigint(20) [PK]
+      tieu_de : varchar(255) [NN]
+      cap_do : varchar(50)
+      foreign_key(khoa_hoc_id) : bigint(20) [FK]
+      foreign_key(bai_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(CAU_HOI, "cau_hoi") {
+      primary_key(id) : bigint(20) [PK]
+      noi_dung : mediumtext [NN]
+      loai_cau_hoi : varchar(255) [DF='SINGLE_CHOICE']
+      do_kho : varchar(50)
+      muc_do_ai : varchar(50)
+      foreign_key(bai_kiem_tra_id) : bigint(20) [FK]
+      foreign_key(bai_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(DAP_AN, "dap_an") {
+      primary_key(id) : bigint(20) [PK]
+      noi_dung : varchar(255) [NN]
+      la_dung : tinyint(1) [NN]
+      giai_thich : mediumtext
+      foreign_key(cau_hoi_id) : bigint(20) [FK]
+    }
+}
+
+package "Tương tác & Quản lý Học tập" {
+    Table(DANG_KY_KHOA_HOC, "dang_ky_khoa_hoc") {
+      primary_key(id) : bigint(20) [PK]
+      ngay_dang_ky : timestamp
+      foreign_key(nguoi_dung_id) : bigint(20) [FK]
+      foreign_key(khoa_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(TIEN_DO_HOC, "tien_do_hoc") {
+      primary_key(id) : bigint(20) [PK]
+      thoi_gian_xem : int(11)
+      da_xem_video : tinyint(1)
+      da_lam_bai : tinyint(1)
+      foreign_key(user_id) : bigint(20) [FK]
+      foreign_key(bai_hoc_id) : bigint(20) [FK]
+    }
+
+    Table(KET_QUA, "ket_qua") {
+      primary_key(id) : bigint(20) [PK]
+      diem : float
+      cap_do : varchar(50)
+      thoi_gian_lam : int(11)
+      ngay_nop : timestamp
+      foreign_key(nguoi_dung_id) : bigint(20) [FK]
+      foreign_key(bai_kiem_tra_id) : bigint(20) [FK]
+    }
+
+    Table(QUIZ_NHAP, "quiz_nhap") {
+      primary_key(id) : bigint(20) [PK]
+      du_lieu : mediumtext
+      ngay_cap_nhat : timestamp
+      foreign_key(nguoi_dung_id) : bigint(20) [FK]
+      foreign_key(bai_kiem_tra_id) : bigint(20) [FK]
+    }
+
+    Table(TIN_NHAN_CHAT, "tin_nhan_chat") {
+      primary_key(id) : bigint(20) [PK]
+      noi_dung : mediumtext [NN]
+      ngay_tao : timestamp
+      da_doc : tinyint(1) [DF=0]
+      foreign_key(nguoi_gui_id) : bigint(20) [FK]
+      foreign_key(nguoi_nhan_id) : bigint(20) [FK]
+    }
+
+    Table(AI_CHAT_MESSAGES, "ai_chat_messages") {
+      primary_key(id) : bigint(20) [PK]
+      vai_tro : varchar(50) [NN]
+      noi_dung : mediumtext [NN]
+      ngay_tao : timestamp
+      foreign_key(nguoi_dung_id) : bigint(20) [FK]
+    }
+
+    Table(HOAT_DONG_NGUOI_DUNG, "hoat_dong_nguoi_dung") {
+      primary_key(id) : bigint(20) [PK]
+      loai_hoat_dong : varchar(255)
+      chi_tiet : mediumtext
+      doi_tuong_id : bigint(20)
+      thoi_gian : datetime
+      foreign_key(user_id) : bigint(20) [FK]
+    }
+}
+
+' ================================
+' KHAI BÁO CÁC MỐI QUAN HỆ (RELATIONSHIPS)
+' Sắp xếp có chủ đích để giao diện đẹp hơn (dùng -down-, -right-, -left-)
+' ================================
+
+' Trục dọc chính (Top to Bottom): Công ty -> Danh mục -> Khóa học -> Bài học -> Bài KT -> Câu hỏi -> Đáp án
+CONG_TY "1" ||-down-o{ "0..*" DANH_MUC : "company_id"
+DANH_MUC "1" ||-down-o{ "0..*" KHOA_HOC : "category_id"
+KHOA_HOC "1" ||-down-|{ "0..*" BAI_HOC : "khoa_hoc_id"
+BAI_HOC "1" ||-down-o{ "0..*" BAI_KIEM_TRA : "bai_hoc_id"
+BAI_KIEM_TRA "1" ||-down-|{ "1..*" CAU_HOI : "bai_kiem_tra_id"
+CAU_HOI "1" ||-down-|{ "1..*" DAP_AN : "cau_hoi_id"
+
+' Các nhánh ngang / khác 
+DANH_MUC "1" ||-left-o{ "0..*" DANH_MUC : "danh_muc_cha_id"
+CONG_TY "1" ||-right-o{ "0..*" NGUOI_DUNG : "company_id"
+CONG_TY "1" ||--o{ "0..*" KHOA_HOC : "company_id"
+
+BAI_HOC "1" ||-left-o{ "0..*" VIDEO_BAI_HOC : "bai_hoc_id"
+BAI_HOC "1" ||-right-o{ "0..*" NOI_DUNG_DOC : "bai_hoc_id"
+
+KHOA_HOC "1" ||--o{ "0..*" BAI_KIEM_TRA : "khoa_hoc_id"
+BAI_HOC "1" ||--o{ "0..*" CAU_HOI : "bai_hoc_id"
+
+' Người dùng và Tương tác (Xếp nhánh với NGUOI_DUNG)
+NGUOI_DUNG "1" ||-down-o{ "0..*" DANG_KY_KHOA_HOC : "nguoi_dung_id"
+KHOA_HOC "1" ||-right-o{ "0..*" DANG_KY_KHOA_HOC : "khoa_hoc_id"
+
+NGUOI_DUNG "1" ||--o{ "0..*" TIEN_DO_HOC : "user_id"
+BAI_HOC "1" ||-right-o{ "0..*" TIEN_DO_HOC : "bai_hoc_id"
+
+NGUOI_DUNG "1" ||--o{ "0..*" KET_QUA : "nguoi_dung_id"
+BAI_KIEM_TRA "1" ||-right-o{ "0..*" KET_QUA : "bai_kiem_tra_id"
+
+NGUOI_DUNG "1" ||--o{ "0..*" QUIZ_NHAP : "nguoi_dung_id"
+BAI_KIEM_TRA "1" ||-right-o{ "0..*" QUIZ_NHAP : "bai_kiem_tra_id"
+
+' Tương tác Khác của Người dùng
+NGUOI_DUNG "1" ||-right-o{ "0..*" TIN_NHAN_CHAT : "nguoi_gui_id"
+NGUOI_DUNG "1" ||--o{ "0..*" TIN_NHAN_CHAT : "nguoi_nhan_id"
+NGUOI_DUNG "1" ||-up-o{ "0..*" AI_CHAT_MESSAGES : "nguoi_dung_id"
+NGUOI_DUNG "1" ||-right-o{ "0..*" HOAT_DONG_NGUOI_DUNG : "user_id"
+
+@enduml

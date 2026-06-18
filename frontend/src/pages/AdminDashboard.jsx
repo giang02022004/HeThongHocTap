@@ -5,15 +5,17 @@ import {
   Bell, Search, LayoutDashboard, MessageSquare, Check,
   GraduationCap, Award, TrendingUp, X, UploadCloud, Video,
   CheckCircle2, Loader2, AlertCircle, ArrowLeft, FileText, Image, Sparkles,
-  PlayCircle, MoreVertical, ChevronRight, Filter, Calendar
+  PlayCircle, MoreVertical, ChevronRight, Filter, Calendar, Clock, Paperclip, Smile, Info
 } from 'lucide-react';
 import { 
-  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb, Dropdown, Menu, List, Pagination
+  Avatar, Badge, Divider, Row, Col, Typography, ConfigProvider, Tabs, Collapse, message, Radio, Checkbox, Select, Progress, Tooltip, Empty, Button, Layout, Modal, Form, Input, Tag, Breadcrumb, Dropdown, Menu, List, Pagination, Switch, Table
 } from 'antd';
+
 import chatService from '../api/chatService';
 import axios from 'axios';
 import { UserOutlined, SendOutlined, UndoOutlined, CheckOutlined } from '@ant-design/icons';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, BarChart, Bar, PieChart, Pie, Cell } from 'recharts';
+import * as XLSX from 'xlsx';
 
 const { Sider, Header, Content } = Layout; 
 
@@ -36,6 +38,16 @@ const AdminDashboard = () => {
   const [companyUserScores, setCompanyUserScores] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [companiesList, setCompaniesList] = useState([]);
+
+  // Sub-Tab under Overview Tab
+  const [overviewSubTab, setOverviewSubTab] = useState('trends'); // 'trends' | 'courses' | 'quizzes' | 'skills' | 'companies'
+  const [advancedStats, setAdvancedStats] = useState({ hourlyActivity: [] });
+  const [coursesStats, setCoursesStats] = useState([]);
+  const [quizStats, setQuizStats] = useState([]);
+  const [categoryStats, setCategoryStats] = useState([]);
+  const [jobStats, setJobStats] = useState([]);
+  const [companyStats, setCompanyStats] = useState([]);
+  const [loadingAdvanced, setLoadingAdvanced] = useState(false);
   const [searchUser, setSearchUser] = useState('');
   const [searchCourse, setSearchCourse] = useState('');
   const [coursePage, setCoursePage] = useState(1);
@@ -43,6 +55,7 @@ const AdminDashboard = () => {
   // Enrollment Management States
   const [enrollments, setEnrollments] = useState([]);
   const [searchEnrollment, setSearchEnrollment] = useState('');
+  const [searchChat, setSearchChat] = useState('');
 
   // Course Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -60,6 +73,7 @@ const AdminDashboard = () => {
 
   const [formData, setFormData] = useState({
     title: '', description: '', imageUrl: '', category: '', level: 'Cơ bản', 
+    requireFaceVerification: false,
     lessons: [], quizzes: []
   });
 
@@ -161,6 +175,14 @@ const AdminDashboard = () => {
     return () => chatService.disconnect();
   }, [activeTab]);
 
+  useEffect(() => {
+    if (activeTab === 'overview') {
+      fetchAdvancedAnalytics();
+      fetchStats();
+      fetchChartData();
+    }
+  }, [activeTab]);
+
   const fetchEnrollments = async () => {
     try {
       const res = await api.get('/progress/admin/enrollments');
@@ -180,6 +202,319 @@ const AdminDashboard = () => {
       const res = await api.get(`/chat/history/${userId}`);
       setChatMessages(res.data);
     } catch (err) { console.error(err); }
+  };
+
+  const handleExportCSV = () => {
+    if (!enrollments || enrollments.length === 0) {
+      message.warning('Không có dữ liệu để xuất!');
+      return;
+    }
+    
+    // Tạo mảng dữ liệu cho Excel (mỗi phần tử là 1 object tương ứng với 1 hàng)
+    const excelData = enrollments.map(e => ({
+      'Mã NV': e.user?.id || '',
+      'Tên nhân viên': e.user?.username || '',
+      'Email': e.user?.email || '',
+      'Khóa học': e.course?.title || '',
+      'Ngày đăng ký': e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString('vi-VN') : '',
+      'Tiến độ (%)': e.progressPercent !== undefined ? e.progressPercent : 0,
+      'Điểm Quiz': e.bestScore !== null && e.bestScore !== undefined ? e.bestScore : 'Chưa có'
+    }));
+
+    // Khởi tạo workbook và worksheet
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    
+    // Căn chỉnh độ rộng cột (Auto-fit)
+    const columnWidths = [
+      { wch: 10 },  // Mã NV
+      { wch: 25 },  // Tên nhân viên
+      { wch: 30 },  // Email
+      { wch: 40 },  // Khóa học
+      { wch: 15 },  // Ngày đăng ký
+      { wch: 15 },  // Tiến độ
+      { wch: 15 },  // Điểm
+    ];
+    worksheet['!cols'] = columnWidths;
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Báo Cáo Tiến Độ");
+
+    // Xuất file .xlsx
+    XLSX.writeFile(workbook, `Bao_Cao_Tien_Do_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống báo cáo Excel thành công!');
+  };
+
+  const handleExportCoursesStats = () => {
+    if (!coursesStats || coursesStats.length === 0) {
+      message.warning('Không có dữ liệu thống kê khóa học để xuất!');
+      return;
+    }
+    const excelData = coursesStats.map(c => ({
+      'Tên Khóa Học': c.title || '',
+      'Danh Mục': c.category || '',
+      'Số Lượt Đăng Ký': c.enrolledCount !== undefined ? c.enrolledCount : 0,
+      'Số Lượt Hoàn Thành': c.completedCount !== undefined ? c.completedCount : 0,
+      'Tiến Độ Trung Bình (%)': c.averageProgress !== undefined ? c.averageProgress : 0,
+      'Điểm Kiểm Tra Trung Bình': c.averageScore !== undefined ? c.averageScore : '-'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 35 }, // Tên Khóa Học
+      { wch: 20 }, // Danh Mục
+      { wch: 15 }, // Số Lượt Đăng Ký
+      { wch: 15 }, // Số Lượt Hoàn Thành
+      { wch: 20 }, // Tiến Độ Trung Bình
+      { wch: 20 }  // Điểm Kiểm Tra Trung Bình
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Hiệu Suất Khóa Học");
+    XLSX.writeFile(workbook, `Bao_Cao_Hieu_Suat_Khoa_Hoc_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống báo cáo hiệu suất khóa học thành công!');
+  };
+
+  const handleExportQuizStats = () => {
+    if (!quizStats || quizStats.length === 0) {
+      message.warning('Không có dữ liệu thống kê bài kiểm tra để xuất!');
+      return;
+    }
+    const excelData = quizStats.map(q => ({
+      'Tên Bài Kiểm Tra': q.title || '',
+      'Tổng Lượt Thi': q.totalAttempts !== undefined ? q.totalAttempts : 0,
+      'Điểm Số Trung Bình': q.averageScore !== undefined ? q.averageScore : '-',
+      'Tỷ Lệ Đạt (>=80%)': q.passRate !== undefined ? q.passRate : '-',
+      'Dưới 60 điểm (Lượt)': q.scoreDistribution?.under60 || 0,
+      'Từ 60 - 79 điểm (Lượt)': q.scoreDistribution?.from60to79 || 0,
+      'Từ 80 - 100 điểm (Lượt)': q.scoreDistribution?.from80to100 || 0
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 35 }, // Tên Bài Kiểm Tra
+      { wch: 15 }, // Tổng Lượt Thi
+      { wch: 20 }, // Điểm Số Trung Bình
+      { wch: 20 }, // Tỷ Lệ Đạt
+      { wch: 20 }, // Dưới 60
+      { wch: 20 }, // 60-79
+      { wch: 20 }  // 80-100
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Phân Tích Bài Thi");
+    XLSX.writeFile(workbook, `Bao_Cao_Phan_Tich_Bai_Thi_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống báo cáo phân tích bài thi thành công!');
+  };
+
+  const handleExportSkillsJobStats = () => {
+    const workbook = XLSX.utils.book_new();
+
+    // 1. Job Stats Sheet
+    const jobData = (jobStats || []).map(j => ({
+      'Vai Trò Công Việc': j.jobName || '',
+      'Số Lượng Nhân Sự': j.userCount !== undefined ? j.userCount : 0,
+      'Tiến Độ Trung Bình (%)': j.averageProgress !== undefined ? j.averageProgress : 0,
+      'Điểm Thi Trung Bình': j.averageScore !== undefined ? j.averageScore : '-'
+    }));
+    const jobWorksheet = XLSX.utils.json_to_sheet(jobData);
+    jobWorksheet['!cols'] = [
+      { wch: 25 }, // Vai Trò
+      { wch: 18 }, // Số lượng nhân sự
+      { wch: 20 }, // Tiến độ trung bình
+      { wch: 18 }  // Điểm thi trung bình
+    ];
+    XLSX.utils.book_append_sheet(workbook, jobWorksheet, "Hiệu Suất Theo Vai Trò");
+
+    // 2. Category / Skill Stats Sheet
+    const skillData = (categoryStats || []).map(c => ({
+      'Danh Mục Kỹ Năng': c.name || '',
+      'Số Lượt Đăng Ký Học': c.enrolledCount !== undefined ? c.enrolledCount : 0,
+      'Tiến Độ Trung Bình (%)': c.averageProgress !== undefined ? c.averageProgress : 0,
+      'Điểm Thi Trung Bình': c.averageScore !== undefined ? c.averageScore : '-'
+    }));
+    const skillWorksheet = XLSX.utils.json_to_sheet(skillData);
+    skillWorksheet['!cols'] = [
+      { wch: 25 }, // Kỹ năng
+      { wch: 18 }, // Số lượng đăng ký
+      { wch: 20 }, // Tiến độ trung bình
+      { wch: 18 }  // Điểm thi trung bình
+    ];
+    XLSX.utils.book_append_sheet(workbook, skillWorksheet, "Tiến Độ Theo Kỹ Năng");
+
+    XLSX.writeFile(workbook, `Bao_Cao_Vai_Tro_Va_Ky_Nang_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống báo cáo vai trò và kỹ năng thành công!');
+  };
+
+  const handleExportCompanyStats = () => {
+    if (!companyStats || companyStats.length === 0) {
+      message.warning('Không có dữ liệu so sánh doanh nghiệp để xuất!');
+      return;
+    }
+    const excelData = companyStats.map(c => ({
+      'Doanh Nghiệp': c.name || '',
+      'Tổng Số Nhân Sự': c.totalUsers !== undefined ? c.totalUsers : 0,
+      'Tổng Số Lượt Đăng Ký': c.totalEnrollments !== undefined ? c.totalEnrollments : 0,
+      'Số Chứng Chỉ Được Cấp': c.totalCertificates !== undefined ? c.totalCertificates : 0,
+      'Tỷ Lệ Hoàn Thành Khóa Học': c.completionRate || '0.0%'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 30 }, // Doanh Nghiệp
+      { wch: 18 }, // Tổng Số Nhân Sự
+      { wch: 22 }, // Tổng Số Lượt Đăng Ký
+      { wch: 22 }, // Số Chứng Chỉ Được Cấp
+      { wch: 25 }  // Tỷ Lệ Hoàn Thành
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "So Sánh Doanh Nghiệp");
+    XLSX.writeFile(workbook, `Bao_Cao_So_Sanh_Doanh_Nghiep_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống báo cáo so sánh doanh nghiệp thành công!');
+  };
+
+  const handleExportLeaderboard = () => {
+    if (!companyUserScores || companyUserScores.length === 0) {
+      message.warning('Không có dữ liệu bảng xếp hạng để xuất!');
+      return;
+    }
+    const excelData = companyUserScores.map((item, index) => ({
+      'Thứ Hạng': index + 1,
+      'Tên Nhân Viên': item.username || '',
+      'Email': item.email || '',
+      'Tổng Điểm': item.totalScore !== undefined ? item.totalScore : 0,
+      'Số Bài Đã Thi': item.quizCount !== undefined ? item.quizCount : 0
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 10 }, // Thứ Hạng
+      { wch: 25 }, // Tên Nhân Viên
+      { wch: 30 }, // Email
+      { wch: 15 }, // Tổng Điểm
+      { wch: 15 }  // Số Bài Đã Thi
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Bảng Xếp Hạng Điểm Số");
+    XLSX.writeFile(workbook, `Bang_Xep_Hang_Diem_So_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống bảng xếp hạng thành công!');
+  };
+
+  const handleSendReminder = async (userId, email) => {
+    try {
+      await api.post(`/reminders/send?userId=${userId}`);
+      message.success(`Đã gửi email nhắc nhở thành công tới ${email}!`);
+    } catch (err) {
+      console.error(err);
+      message.error(`Không thể gửi email nhắc nhở: ${err.response?.data || err.message}`);
+    }
+  };
+
+  const handleExportCourses = () => {
+    if (!courses || courses.length === 0) {
+      message.warning('Không có dữ liệu khóa học để xuất!');
+      return;
+    }
+    const excelData = courses.map(c => ({
+      'ID Khóa Học': c.id || '',
+      'Tên Khóa Học': c.title || '',
+      'Mô Tả': c.description || '',
+      'Danh Mục': c.category || '',
+      'Cấp Độ': c.level || 'Cơ bản',
+      'Xác thực khuôn mặt': c.requireFaceVerification ? 'Bắt buộc' : 'Không bắt buộc'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 15 }, // ID Khóa Học
+      { wch: 35 }, // Tên Khóa Học
+      { wch: 45 }, // Mô Tả
+      { wch: 20 }, // Danh Mục
+      { wch: 15 }, // Cấp Độ
+      { wch: 25 }  // Xác thực khuôn mặt
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Danh Sách Lộ Trình Học");
+    XLSX.writeFile(workbook, `Danh_Sach_Lo_Trinh_Hoc_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống danh sách lộ trình học thành công!');
+  };
+
+  const handleExportCategories = () => {
+    if (!categories || categories.length === 0) {
+      message.warning('Không có dữ liệu danh mục để xuất!');
+      return;
+    }
+    const excelData = categories.map(cat => ({
+      'ID Danh Mục': cat.id || '',
+      'Tên Danh Mục': cat.name || '',
+      'Mô Tả': cat.description || '',
+      'Loại': cat.parent ? `Con của: ${cat.parent.name}` : 'Danh mục gốc'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 15 }, // ID Danh Mục
+      { wch: 30 }, // Tên Danh Mục
+      { wch: 45 }, // Mô Tả
+      { wch: 30 }  // Loại
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Danh Mục Đào Tạo");
+    XLSX.writeFile(workbook, `Danh_Muc_Dao_Tao_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống danh mục đào tạo thành công!');
+  };
+
+  const handleExportUsers = () => {
+    if (!usersList || usersList.length === 0) {
+      message.warning('Không có dữ liệu người dùng để xuất!');
+      return;
+    }
+    const excelData = usersList.map(u => ({
+      'ID Người Dùng': u.id || '',
+      'Tên Người Dùng': u.username || '',
+      'Email': u.email || '',
+      'Vai Trò': u.role === 'ROLE_ADMIN' ? 'Super Admin' : u.role === 'ROLE_COMPANY_ADMIN' ? 'Quản trị viên công ty' : 'Học viên',
+      'Công Ty': u.company?.name || 'Cá nhân'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 15 }, // ID Người Dùng
+      { wch: 25 }, // Tên Người Dùng
+      { wch: 30 }, // Email
+      { wch: 25 }, // Vai Trò
+      { wch: 30 }  // Công Ty
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Danh Sách Người Dùng");
+    XLSX.writeFile(workbook, `Danh_Sach_Nguoi_Dung_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống danh sách người dùng thành công!');
+  };
+
+  const handleExportCompanies = () => {
+    if (!companiesList || companiesList.length === 0) {
+      message.warning('Không có dữ liệu doanh nghiệp để xuất!');
+      return;
+    }
+    const excelData = companiesList.map(c => ({
+      'ID Doanh Nghiệp': c.id || '',
+      'Tên Doanh Nghiệp': c.name || '',
+      'Mã Đăng Ký (Subdomain)': c.subdomain || ''
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(excelData);
+    const workbook = XLSX.utils.book_new();
+    worksheet['!cols'] = [
+      { wch: 15 }, // ID Doanh Nghiệp
+      { wch: 35 }, // Tên Doanh Nghiệp
+      { wch: 25 }  // Mã Đăng Ký
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Danh Sách Doanh Nghiệp");
+    XLSX.writeFile(workbook, `Danh_Sach_Doanh_Nghiep_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    message.success('Đã tải xuống danh sách doanh nghiệp thành công!');
+  };
+
+
+  const removeAccents = (str) => {
+    if (!str) return '';
+    return str.toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
   };
 
   const handleSelectUser = async (user) => {
@@ -243,6 +578,33 @@ const AdminDashboard = () => {
       const res = await api.get('/dashboard/chart');
       setChartData(res.data);
     } catch (err) { console.error(err); }
+  };
+
+  const fetchAdvancedAnalytics = async () => {
+    setLoadingAdvanced(true);
+    try {
+      const [advRes, courseRes, quizRes, catRes, jobRes] = await Promise.all([
+        api.get('/dashboard/advanced-stats'),
+        api.get('/dashboard/courses-stats'),
+        api.get('/dashboard/quiz-stats'),
+        api.get('/dashboard/category-stats'),
+        api.get('/dashboard/job-stats')
+      ]);
+      setAdvancedStats(advRes.data || { hourlyActivity: [] });
+      setCoursesStats(courseRes.data || []);
+      setQuizStats(quizRes.data || []);
+      setCategoryStats(catRes.data || []);
+      setJobStats(jobRes.data || []);
+      
+      if (userRole === 'ROLE_ADMIN') {
+        const compRes = await api.get('/dashboard/company-stats');
+        setCompanyStats(compRes.data || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch advanced stats", err);
+    } finally {
+      setLoadingAdvanced(false);
+    }
   };
 
   const fetchCompanyUserScores = async () => {
@@ -362,6 +724,25 @@ const AdminDashboard = () => {
     } catch (err) { console.error(err); }
   };
 
+  const handleToggleFaceVerify = async (courseId, currentValue) => {
+    const newValue = !currentValue;
+    // Optimistic update ngay lập tức
+    setCourses(prev => prev.map(c => c.id === courseId ? { ...c, requireFaceVerification: newValue } : c));
+    try {
+      // Dùng PATCH endpoint riêng — KHÔNG gửi lessons/quizzes để tránh xóa dữ liệu
+      await api.patch(`/courses/${courseId}/face-verify-setting`, {
+        requireFaceVerification: newValue,
+      });
+      message.success(newValue ? '🔒 Đã bật xác thực khuôn mặt khi thi!' : '🔓 Đã tắt xác thực khuôn mặt!');
+    } catch (err) {
+      // Rollback nếu lỗi
+      setCourses(prev => prev.map(c => c.id === courseId ? { ...c, requireFaceVerification: currentValue } : c));
+      message.error('Không thể cập nhật cài đặt!');
+    }
+  };
+
+
+
   const fetchOnboardingConfig = async () => {
     try {
       const res = await api.get('/company/onboarding-config');
@@ -439,7 +820,7 @@ const AdminDashboard = () => {
     setEditingCourseId(null);
     setFormData({ 
       title: '', description: '', imageUrl: '', category: '', 
-      level: 'Cơ bản', lessons: [], quizzes: [] 
+      level: 'Cơ bản', requireFaceVerification: false, lessons: [], quizzes: [] 
     });
     setIsModalOpen(true);
   };
@@ -457,6 +838,7 @@ const AdminDashboard = () => {
         imageUrl: full.imageUrl || '',
         level: full.level || 'Cơ bản',
         categoryId: full.category?.id || '',
+        requireFaceVerification: !!full.requireFaceVerification,
         lessons: (full.lessons || []).map(ls => ({
           title: ls.title || '',
           videoUrl: ls.videos?.[0]?.url || ls.videoUrl || '',
@@ -733,59 +1115,285 @@ const AdminDashboard = () => {
         {/* TAB CONTENTS */}
         {activeTab === 'overview' && (
           <div className="space-y-8 animate-in fade-in duration-500">
-            <Row gutter={[24, 24]}>
+            {/* 5 KPI Cards Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
               {[
                 { label: 'Học viên active', val: stats.totalWorkers, icon: <Users size={22}/>, color: 'text-blue-600', bg: 'bg-blue-50' },
                 { label: 'Khóa học', val: stats.totalCourses, icon: <BookOpen size={22}/>, color: 'text-purple-600', bg: 'bg-purple-50' },
                 { label: 'Tỉ lệ hoàn thành', val: stats.completionRate, icon: <TrendingUp size={22}/>, color: 'text-green-600', bg: 'bg-green-50' },
-                { label: 'Chứng chỉ cấp', val: stats.totalCertificates, icon: <Award size={22}/>, color: 'text-orange-600', bg: 'bg-orange-50' }
+                { label: 'Chứng chỉ cấp', val: stats.totalCertificates, icon: <Award size={22}/>, color: 'text-orange-600', bg: 'bg-orange-50' },
+                { label: 'Tổng giờ học', val: `${stats.totalStudyHours || 0} giờ`, icon: <Clock size={22}/>, color: 'text-teal-600', bg: 'bg-teal-50' }
               ].map((s, i) => (
-                <Col span={6} key={i}>
-                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 flex items-center gap-5 hover:shadow-md transition-shadow">
-                    <div className={`${s.bg} ${s.color} p-4 rounded-2xl`}>{s.icon}</div>
-                    <div>
-                      <p className="text-[13px] font-bold text-[#a3aed1] mb-1">{s.label}</p>
-                      <p className="text-2xl font-black text-[#1b2559]">{s.val}</p>
-                    </div>
+                <div key={i} className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 flex items-center gap-5 hover:shadow-md transition-all">
+                  <div className={`${s.bg} ${s.color} p-4 rounded-2xl`}>{s.icon}</div>
+                  <div>
+                    <p className="text-[13px] font-bold text-[#a3aed1] mb-1">{s.label}</p>
+                    <p className="text-2xl font-black text-[#1b2559]">{s.val}</p>
                   </div>
-                </Col>
+                </div>
               ))}
-            </Row>
-            
-            <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex flex-col">
-               <h3 className="text-lg font-black text-[#1b2559] mb-6">Biểu Đồ Tương Tác 7 Ngày Qua</h3>
-               {chartData.length > 0 ? (
-                 <div className="flex-1 w-full min-h-0">
-                   <ResponsiveContainer width="100%" height="100%">
-                     <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                       <defs>
-                         <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
-                           <stop offset="5%" stopColor="#1890ff" stopOpacity={0.8}/>
-                           <stop offset="95%" stopColor="#1890ff" stopOpacity={0}/>
-                         </linearGradient>
-                         <linearGradient id="colorCerts" x1="0" y1="0" x2="0" y2="1">
-                           <stop offset="5%" stopColor="#52c41a" stopOpacity={0.8}/>
-                           <stop offset="95%" stopColor="#52c41a" stopOpacity={0}/>
-                         </linearGradient>
-                       </defs>
-                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                       <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dy={10} />
-                       <YAxis axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dx={-10} />
-                       <RechartsTooltip 
-                         contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
-                       />
-                       <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle"/>
-                       <Area type="monotone" dataKey="newUsers" name="Người dùng mới" stroke="#1890ff" strokeWidth={3} fillOpacity={1} fill="url(#colorUsers)" />
-                       <Area type="monotone" dataKey="certificates" name="Chứng chỉ hoàn thành" stroke="#52c41a" strokeWidth={3} fillOpacity={1} fill="url(#colorCerts)" />
-                     </AreaChart>
-                   </ResponsiveContainer>
-                 </div>
-               ) : (
-                 <div className="flex-1 flex items-center justify-center">
-                   <Empty description="Đang tải dữ liệu biểu đồ..." />
-                 </div>
-               )}
             </div>
+
+            {/* Sub-Tabs Selector Bar */}
+            <div className="flex justify-between items-center bg-white p-4 rounded-3xl border border-gray-50 shadow-sm">
+              <div className="flex gap-2">
+                <Radio.Group 
+                  value={overviewSubTab} 
+                  onChange={e => setOverviewSubTab(e.target.value)} 
+                  buttonStyle="solid"
+                >
+                  <Radio.Button value="trends">Tổng quan & Xu hướng</Radio.Button>
+                  <Radio.Button value="courses">Hiệu suất Khóa học</Radio.Button>
+                  <Radio.Button value="quizzes">Phân tích Bài thi</Radio.Button>
+                  <Radio.Button value="skills">Kỹ năng & Vai trò</Radio.Button>
+                  {userRole === 'ROLE_ADMIN' && <Radio.Button value="companies">So sánh Doanh nghiệp</Radio.Button>}
+                </Radio.Group>
+              </div>
+              <Button 
+                type="text" 
+                onClick={() => { fetchStats(); fetchAdvancedAnalytics(); }}
+                className="flex items-center gap-1 font-bold text-blue-600 hover:text-blue-700"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="animate-spin-hover"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                Làm mới
+              </Button>
+            </div>
+
+            {/* SUB-TAB CONTENTS */}
+            {overviewSubTab === 'trends' && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* 7-Day interactive registration & certs chart */}
+                <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex flex-col">
+                   <h3 className="text-lg font-black text-[#1b2559] mb-6">Biểu Đồ Tương Tác 7 Ngày Qua</h3>
+                   {chartData.length > 0 ? (
+                     <div className="flex-1 w-full min-h-0">
+                       <ResponsiveContainer width="100%" height="100%">
+                         <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                           <defs>
+                             <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
+                               <stop offset="5%" stopColor="#1890ff" stopOpacity={0.8}/>
+                               <stop offset="95%" stopColor="#1890ff" stopOpacity={0}/>
+                             </linearGradient>
+                             <linearGradient id="colorCerts" x1="0" y1="0" x2="0" y2="1">
+                               <stop offset="5%" stopColor="#52c41a" stopOpacity={0.8}/>
+                               <stop offset="95%" stopColor="#52c41a" stopOpacity={0}/>
+                             </linearGradient>
+                           </defs>
+                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                           <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dy={10} />
+                           <YAxis axisLine={false} tickLine={false} tick={{fontSize: 12, fill: '#a3aed1'}} dx={-10} />
+                           <RechartsTooltip 
+                             contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+                           />
+                           <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle"/>
+                           <Area type="monotone" dataKey="newUsers" name="Người dùng mới" stroke="#1890ff" strokeWidth={3} fillOpacity={1} fill="url(#colorUsers)" />
+                           <Area type="monotone" dataKey="certificates" name="Chứng chỉ hoàn thành" stroke="#52c41a" strokeWidth={3} fillOpacity={1} fill="url(#colorCerts)" />
+                         </AreaChart>
+                       </ResponsiveContainer>
+                     </div>
+                   ) : (
+                     <div className="flex-1 flex items-center justify-center">
+                       <Empty description="Đang tải dữ liệu biểu đồ..." />
+                     </div>
+                   )}
+                </div>
+
+                {/* Hourly Activity Bar Chart */}
+                <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 h-[400px] flex flex-col">
+                   <h3 className="text-lg font-black text-[#1b2559] mb-6">Phân Phối Hoạt Động Theo Giờ</h3>
+                   {advancedStats.hourlyActivity && advancedStats.hourlyActivity.length > 0 ? (
+                     <div className="flex-1 w-full min-h-0">
+                       <ResponsiveContainer width="100%" height="100%">
+                         <BarChart data={advancedStats.hourlyActivity}>
+                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                           <XAxis dataKey="hour" axisLine={false} tickLine={false} tick={{fontSize: 11, fill: '#a3aed1'}} />
+                           <YAxis axisLine={false} tickLine={false} tick={{fontSize: 11, fill: '#a3aed1'}} />
+                           <RechartsTooltip 
+                             contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+                           />
+                           <Legend wrapperStyle={{ paddingTop: '20px' }} iconType="circle"/>
+                           <Bar dataKey="count" name="Số hoạt động học tập" fill="#722ed1" radius={[6, 6, 0, 0]} />
+                         </BarChart>
+                       </ResponsiveContainer>
+                     </div>
+                   ) : (
+                     <div className="flex-1 flex items-center justify-center">
+                       <Empty description="Đang tải dữ liệu biểu đồ khung giờ..." />
+                     </div>
+                   )}
+                </div>
+              </div>
+            )}
+
+            {overviewSubTab === 'courses' && (
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50">
+                <div className="mb-6 flex justify-between items-center">
+                  <h3 className="text-lg font-black text-[#1b2559]">Hiệu Suất Từng Khóa Học</h3>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleExportCoursesStats}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-green-50 text-green-700 font-bold rounded-xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                    >
+                      <UploadCloud size={14}/>
+                      Xuất báo cáo
+                    </button>
+                    <span className="text-xs font-bold text-gray-400 bg-gray-50 px-3 py-1.5 rounded-full">Tổng số: {coursesStats.length} khóa học</span>
+                  </div>
+                </div>
+                <Table 
+                  dataSource={coursesStats} 
+                  rowKey="courseId"
+                  pagination={{ pageSize: 6 }}
+                  loading={loadingAdvanced}
+                  columns={[
+                    { title: 'Khóa học', dataIndex: 'title', key: 'title', render: text => <span className="font-bold text-[#1b2559] text-[13px]">{text}</span> },
+                    { title: 'Danh mục', dataIndex: 'category', key: 'category', render: cat => <Tag color="blue" className="rounded-full border-none font-bold px-2.5 py-0.5 text-[11px] bg-blue-50 text-blue-600">{cat}</Tag> },
+                    { title: 'Đã đăng ký', dataIndex: 'enrolledCount', key: 'enrolledCount', align: 'center', render: val => <span className="font-bold text-[#1b2559]">{val}</span> },
+                    { title: 'Đã hoàn thành', dataIndex: 'completedCount', key: 'completedCount', align: 'center', render: val => <span className="text-green-600 font-bold">{val}</span> },
+                    { title: 'Tiến độ trung bình', dataIndex: 'averageProgress', key: 'averageProgress', align: 'center', render: val => <span className="text-blue-600 font-bold">{val}</span> },
+                    { title: 'Điểm kiểm tra TB', dataIndex: 'averageScore', key: 'averageScore', align: 'center', render: val => <span className={`font-black ${val === '-' ? 'text-gray-400' : 'text-orange-500'}`}>{val}</span> }
+                  ]}
+                />
+              </div>
+            )}
+
+            {overviewSubTab === 'quizzes' && (
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50">
+                <div className="mb-6 flex justify-between items-center">
+                  <h3 className="text-lg font-black text-[#1b2559]">Phân Tích Kết Quả Bài Thi</h3>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleExportQuizStats}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-green-50 text-green-700 font-bold rounded-xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                    >
+                      <UploadCloud size={14}/>
+                      Xuất báo cáo
+                    </button>
+                    <span className="text-xs font-bold text-gray-400 bg-gray-50 px-3 py-1.5 rounded-full">Tổng số: {quizStats.length} bài thi</span>
+                  </div>
+                </div>
+                <Table 
+                  dataSource={quizStats} 
+                  rowKey="quizId"
+                  pagination={{ pageSize: 6 }}
+                  loading={loadingAdvanced}
+                  columns={[
+                    { title: 'Bài kiểm tra', dataIndex: 'title', key: 'title', render: text => <span className="font-bold text-[#1b2559] text-[13px]">{text}</span> },
+                    { title: 'Lượt thi', dataIndex: 'totalAttempts', key: 'totalAttempts', align: 'center', render: val => <span className="font-bold text-[#1b2559]">{val}</span> },
+                    { title: 'Điểm trung bình', dataIndex: 'averageScore', key: 'averageScore', align: 'center', render: val => <span className="text-blue-600 font-black">{val}</span> },
+                    { title: 'Tỷ lệ đạt (>= 80)', dataIndex: 'passRate', key: 'passRate', align: 'center', render: val => <span className="text-green-600 font-black">{val}</span> },
+                    { 
+                      title: 'Phân phối điểm số', 
+                      dataIndex: 'scoreDistribution', 
+                      key: 'scoreDistribution',
+                      width: 250,
+                      render: (dist, record) => {
+                        if (record.totalAttempts === 0) return <span className="text-gray-400 font-bold">-</span>;
+                        const u60 = dist?.under60 || 0;
+                        const f60 = dist?.from60to79 || 0;
+                        const f80 = dist?.from80to100 || 0;
+                        const total = record.totalAttempts;
+                        return (
+                          <div className="flex items-center gap-1 w-full mt-1.5">
+                            <Tooltip title={`Dưới 60 điểm: ${u60} lượt (${Math.round(u60/total*100)}%)`}>
+                              <div style={{ width: `${u60/total*100}%` }} className="bg-red-400 h-3 rounded-l-md min-w-[5px]" />
+                            </Tooltip>
+                            <Tooltip title={`Từ 60 - 79 điểm: ${f60} lượt (${Math.round(f60/total*100)}%)`}>
+                              <div style={{ width: `${f60/total*100}%` }} className="bg-yellow-400 h-3 min-w-[5px]" />
+                            </Tooltip>
+                            <Tooltip title={`Từ 80 - 100 điểm: ${f80} lượt (${Math.round(f80/total*100)}%)`}>
+                              <div style={{ width: `${f80/total*100}%` }} className="bg-green-400 h-3 rounded-r-md min-w-[5px]" />
+                            </Tooltip>
+                          </div>
+                        );
+                      }
+                    }
+                  ]}
+                />
+              </div>
+            )}
+
+            {overviewSubTab === 'skills' && (
+              <div className="space-y-6">
+                <div className="flex justify-end">
+                  <button
+                    onClick={handleExportSkillsJobStats}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-green-50 text-green-700 font-bold rounded-xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                  >
+                    <UploadCloud size={14}/>
+                    Xuất báo cáo Vai trò & Kỹ năng
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Job / Role metrics */}
+                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 flex flex-col">
+                    <h3 className="text-lg font-black text-[#1b2559] mb-4">Hiệu Suất Theo Vai Trò Công Việc</h3>
+                    <Table 
+                      dataSource={jobStats} 
+                      rowKey="jobName"
+                      pagination={{ pageSize: 4 }}
+                      size="small"
+                      loading={loadingAdvanced}
+                      columns={[
+                        { title: 'Vai trò công việc', dataIndex: 'jobName', key: 'jobName', render: text => <span className="font-bold text-[#1b2559]">{text}</span> },
+                        { title: 'Số học viên', dataIndex: 'userCount', key: 'userCount', align: 'center' },
+                        { title: 'Tiến độ TB', dataIndex: 'averageProgress', key: 'averageProgress', align: 'center', render: val => <span className="text-blue-600 font-bold">{val}</span> },
+                        { title: 'Điểm thi TB', dataIndex: 'averageScore', key: 'averageScore', align: 'center', render: val => <span className="text-orange-500 font-bold">{val}</span> }
+                      ]}
+                    />
+                  </div>
+
+                  {/* Skills metrics */}
+                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50 flex flex-col">
+                    <h3 className="text-lg font-black text-[#1b2559] mb-4">Tiến Độ Theo Danh Mục Kỹ Năng</h3>
+                    <Table 
+                      dataSource={categoryStats} 
+                      rowKey="categoryId"
+                      pagination={{ pageSize: 4 }}
+                      size="small"
+                      loading={loadingAdvanced}
+                      columns={[
+                        { title: 'Danh mục Kỹ năng', dataIndex: 'name', key: 'name', render: text => <span className="font-bold text-[#1b2559]">{text}</span> },
+                        { title: 'Số lượt học', dataIndex: 'enrolledCount', key: 'enrolledCount', align: 'center' },
+                        { title: 'Tiến độ TB', dataIndex: 'averageProgress', key: 'averageProgress', align: 'center', render: val => <span className="text-blue-600 font-bold">{val}</span> },
+                        { title: 'Điểm thi TB', dataIndex: 'averageScore', key: 'averageScore', align: 'center', render: val => <span className="text-orange-500 font-bold">{val}</span> }
+                      ]}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {overviewSubTab === 'companies' && userRole === 'ROLE_ADMIN' && (
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-50">
+                <div className="mb-6 flex justify-between items-center">
+                  <h3 className="text-lg font-black text-[#1b2559]">So Sánh Đào Tạo Giữa Các Doanh Nghiệp (B2B)</h3>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={handleExportCompanyStats}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-green-50 text-green-700 font-bold rounded-xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                    >
+                      <UploadCloud size={14}/>
+                      Xuất báo cáo
+                    </button>
+                    <span className="text-xs font-bold text-gray-400 bg-gray-50 px-3 py-1.5 rounded-full">Tổng số: {companyStats.length} công ty</span>
+                  </div>
+                </div>
+                <Table 
+                  dataSource={companyStats} 
+                  rowKey="companyId"
+                  pagination={{ pageSize: 5 }}
+                  loading={loadingAdvanced}
+                  columns={[
+                    { title: 'Doanh nghiệp', dataIndex: 'name', key: 'name', render: text => <span className="font-black text-[#1b2559]">{text}</span> },
+                    { title: 'Tổng nhân sự', dataIndex: 'totalUsers', key: 'totalUsers', align: 'center', render: val => <span className="font-bold text-gray-700">{val}</span> },
+                    { title: 'Số lượt học', dataIndex: 'totalEnrollments', key: 'totalEnrollments', align: 'center', render: val => <span className="font-bold text-[#1890ff]">{val}</span> },
+                    { title: 'Chứng chỉ cấp', dataIndex: 'totalCertificates', key: 'totalCertificates', align: 'center', render: val => <span className="font-bold text-orange-500">{val}</span> },
+                    { title: 'Tỷ lệ hoàn thành', dataIndex: 'completionRate', key: 'completionRate', align: 'center', render: val => <span className="font-black text-green-600">{val}</span> }
+                  ]}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -796,15 +1404,24 @@ const AdminDashboard = () => {
                 <h3 className="text-xl font-black text-[#1b2559]">Quản Lý Người Dùng</h3>
                 <p className="text-[13px] text-gray-500 mt-1">Cấp quyền Quản trị công ty (B2B) hoặc Super Admin</p>
               </div>
-              <Button
-                type="primary"
-                size="large"
-                onClick={() => { setCreateUserForm({ username: '', email: '', password: '', role: 'ROLE_USER', companyCode: '' }); setIsCreateUserModalOpen(true); }}
-                className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6"
-                icon={<Plus size={18}/>}
-              >
-                Tạo Tài Khoản
-              </Button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleExportUsers}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-green-50 text-green-700 font-bold rounded-2xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                >
+                  <UploadCloud size={16}/>
+                  Xuất Excel
+                </button>
+                <Button
+                  type="primary"
+                  size="large"
+                  onClick={() => { setCreateUserForm({ username: '', email: '', password: '', role: 'ROLE_USER', companyCode: '' }); setIsCreateUserModalOpen(true); }}
+                  className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6"
+                  icon={<Plus size={18}/>}
+                >
+                  Tạo Tài Khoản
+                </Button>
+              </div>
             </div>
             
             <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
@@ -821,7 +1438,7 @@ const AdminDashboard = () => {
                  </div>
                  <List
                    itemLayout="horizontal"
-                   dataSource={usersList.filter(u => u.username?.toLowerCase().includes(searchUser.toLowerCase()) || u.email?.toLowerCase().includes(searchUser.toLowerCase()))}
+                   dataSource={usersList.filter(u => removeAccents(u.username).includes(removeAccents(searchUser)) || removeAccents(u.email).includes(removeAccents(searchUser)))}
                    renderItem={(item) => (
                      <List.Item className="hover:bg-gray-50 transition-colors rounded-xl px-4 my-2 border-b-0 border border-transparent hover:border-blue-50">
                        <List.Item.Meta
@@ -876,9 +1493,18 @@ const AdminDashboard = () => {
                 <h3 className="text-xl font-black text-[#1b2559]">Quản Lý Doanh Nghiệp (B2B)</h3>
                 <p className="text-[13px] text-gray-500 mt-1">Danh sách các đối tác doanh nghiệp trên hệ thống</p>
               </div>
-              <Button type="primary" size="large" onClick={() => { setEditingCompanyId(null); setCompanyForm({name: '', subdomain: ''}); setIsCompanyModalOpen(true); }} className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6">
-                 <Plus size={18} /> Thêm Công Ty
-              </Button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleExportCompanies}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-green-50 text-green-700 font-bold rounded-2xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+                >
+                  <UploadCloud size={16}/>
+                  Xuất Excel
+                </button>
+                <Button type="primary" size="large" onClick={() => { setEditingCompanyId(null); setCompanyForm({name: '', subdomain: ''}); setIsCompanyModalOpen(true); }} className="bg-[#0050b3] font-bold rounded-xl flex items-center gap-2 h-12 px-6">
+                   <Plus size={18} /> Thêm Công Ty
+                </Button>
+              </div>
             </div>
             <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
                <div className="p-6">
@@ -911,6 +1537,13 @@ const AdminDashboard = () => {
                 <h3 className="text-xl font-black text-[#1b2559]">Thống Kê Điểm Số</h3>
                 <p className="text-[13px] text-gray-500 mt-1">Danh sách xếp hạng và điểm số của từng tài khoản trong công ty</p>
               </div>
+              <button
+                onClick={handleExportLeaderboard}
+                className="flex items-center gap-2 px-4 py-2.5 bg-green-50 text-green-700 font-bold rounded-2xl hover:bg-green-100 transition-all text-xs active:scale-95 shadow-sm"
+              >
+                <UploadCloud size={16}/>
+                Xuất Bảng Xếp Hạng Excel
+              </button>
             </div>
             
             <div className="bg-white rounded-3xl shadow-sm border border-gray-50 overflow-hidden">
@@ -944,7 +1577,7 @@ const AdminDashboard = () => {
         )}
 
         {activeTab === 'courses' && (() => {
-          const filteredCourses = courses.filter(c => c.title.toLowerCase().includes(searchCourse.toLowerCase()));
+          const filteredCourses = courses.filter(c => removeAccents(c.title).includes(removeAccents(searchCourse)));
           const pageSize = 6;
           const totalPages = Math.ceil(filteredCourses.length / pageSize);
           const paginatedCourses = filteredCourses.slice((coursePage - 1) * pageSize, coursePage * pageSize);
@@ -964,6 +1597,12 @@ const AdminDashboard = () => {
                       />
                    </div>
                    <button className="px-5 py-3 bg-white border border-gray-100 text-[#2b3674] font-bold rounded-2xl shadow-sm flex items-center gap-2 hover:bg-gray-50 transition-all"><Filter size={18}/> Lọc</button>
+                   <button 
+                     onClick={handleExportCourses}
+                     className="px-5 py-3 bg-green-50 text-green-700 font-bold rounded-2xl flex items-center gap-2 hover:bg-green-100 transition-all active:scale-95 shadow-sm"
+                   >
+                     <UploadCloud size={18}/> Xuất Excel
+                   </button>
                 </div>
                 <button 
                   onClick={openNewCourseModal}
@@ -1005,6 +1644,23 @@ const AdminDashboard = () => {
                           <span>Cập nhật gần đây</span>
                           <span className="flex items-center gap-1 text-[#52c41a]"><Check size={12}/> Đang hoạt động</span>
                        </div>
+                        
+                        <div className="mt-3 pt-3 border-t border-dashed border-orange-100 flex items-center justify-between">
+                           <div className="flex items-center gap-2">
+                             <span className="text-[12px] font-bold text-[#595959]">&#128274; Xác thực khuôn mặt khi thi</span>
+                             {course.requireFaceVerification && (
+                               <span className="text-[10px] bg-orange-50 text-orange-600 px-2 py-0.5 rounded-full font-bold border border-orange-200">BẬT</span>
+                             )}
+                           </div>
+                           <Tooltip title={course.requireFaceVerification ? 'Tắt xác thực khuôn mặt' : 'Bật yêu cầu xác thực khuôn mặt khi thi'}>
+                             <Switch
+                               checked={!!course.requireFaceVerification}
+                               onChange={() => handleToggleFaceVerify(course.id, course.requireFaceVerification)}
+                               size="small"
+                               style={{ backgroundColor: course.requireFaceVerification ? '#fa8c16' : undefined }}
+                             />
+                           </Tooltip>
+                        </div>
                     </div>
                   </div>
                 ))}
@@ -1025,12 +1681,20 @@ const AdminDashboard = () => {
                       <h3 className="text-xl font-black text-[#1b2559]">Danh mục Lộ trình đào tạo</h3>
                       <p className="text-[13px] text-[#a3aed1] font-medium mt-1">Quản lý cách phân loại cho các khóa học lộ trình (Table: danh_muc)</p>
                    </div>
-                   <button 
-                     onClick={openNewCourseCatModal}
-                     className="bg-[#0050b3] text-white px-6 py-3 rounded-2xl font-black flex items-center gap-2 hover:bg-[#003a8c] shadow-lg shadow-blue-100"
-                   >
-                     <Plus size={20} strokeWidth={3}/> THÊM DANH MỤC LỘ TRÌNH
-                   </button>
+                   <div className="flex items-center gap-3">
+                      <button 
+                        onClick={handleExportCategories}
+                        className="px-4 py-3 bg-green-50 text-green-700 font-bold rounded-2xl flex items-center gap-2 hover:bg-green-100 transition-all active:scale-95 shadow-sm text-xs"
+                      >
+                        <UploadCloud size={16}/> Xuất Excel
+                      </button>
+                      <button 
+                        onClick={openNewCourseCatModal}
+                        className="bg-[#0050b3] text-white px-6 py-3 rounded-2xl font-black flex items-center gap-2 hover:bg-[#003a8c] shadow-lg shadow-blue-100 text-xs"
+                      >
+                        <Plus size={20} strokeWidth={3}/> THÊM DANH MỤC LỘ TRÌNH
+                      </button>
+                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1125,12 +1789,29 @@ const AdminDashboard = () => {
         )}
         {activeTab === 'enrollments' && (() => {
           const filtered = enrollments.filter(e => {
-            const q = searchEnrollment.toLowerCase();
+            const q = removeAccents(searchEnrollment);
             return !q ||
-              e.user?.username?.toLowerCase().includes(q) ||
-              e.user?.email?.toLowerCase().includes(q) ||
-              e.course?.title?.toLowerCase().includes(q);
+              removeAccents(e.user?.username).includes(q) ||
+              removeAccents(e.user?.email).includes(q) ||
+              removeAccents(e.course?.title).includes(q);
           });
+          
+          // Tính toán Top Khóa Học & Người lười học
+          const courseStats = {};
+          enrollments.forEach(e => {
+            const title = e.course?.title || 'Không rõ';
+            if (!courseStats[title]) courseStats[title] = { title, total: 0, completed: 0 };
+            courseStats[title].total++;
+            if (e.progressPercent >= 100) courseStats[title].completed++;
+          });
+          const topCourses = Object.values(courseStats).sort((a,b) => b.total - a.total).slice(0, 5);
+          
+          const inactiveUsers = enrollments.filter(e => {
+            if (e.progressPercent >= 100) return false;
+            const days = e.enrolledAt ? (new Date() - new Date(e.enrolledAt)) / (86400000) : 0;
+            return days > 7 && e.progressPercent === 0;
+          });
+
           return (
             <div className="space-y-6 animate-in fade-in duration-500">
               {/* Header */}
@@ -1149,9 +1830,16 @@ const AdminDashboard = () => {
                       placeholder="Tìm theo tên, email, khóa học..."
                       value={searchEnrollment}
                       onChange={e => setSearchEnrollment(e.target.value)}
-                      className="w-72 bg-[#f4f7fe] border-none py-2.5 pl-10 pr-4 rounded-2xl text-[13px] font-medium focus:ring-2 focus:ring-blue-100 outline-none"
+                      className="w-64 bg-[#f4f7fe] border-none py-2.5 pl-10 pr-4 rounded-2xl text-[13px] font-medium focus:ring-2 focus:ring-blue-100 outline-none"
                     />
                   </div>
+                  <button
+                    onClick={handleExportCSV}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-green-50 text-green-700 font-bold rounded-2xl hover:bg-green-100 transition-colors"
+                  >
+                    <UploadCloud size={18}/>
+                    Xuất Excel
+                  </button>
                   <button
                     onClick={fetchEnrollments}
                     className="p-2.5 bg-[#f4f7fe] text-[#0050b3] rounded-2xl hover:bg-blue-50 transition-colors"
@@ -1177,6 +1865,60 @@ const AdminDashboard = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              {/* Advance Dashboards */}
+              <div className="grid grid-cols-2 gap-6">
+                 {/* Top Khóa Học */}
+                 <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-50">
+                    <div className="flex items-center gap-2 mb-4">
+                       <TrendingUp className="text-blue-600" size={20}/>
+                       <h4 className="font-black text-[#1b2559]">Khóa Học Phổ Biến Nhất</h4>
+                    </div>
+                    <div className="space-y-3">
+                       {topCourses.length > 0 ? topCourses.map((tc, idx) => (
+                          <div key={idx} className="flex justify-between items-center bg-[#f8f9ff] p-3 rounded-xl">
+                             <div className="flex items-center gap-3 overflow-hidden">
+                                <span className="font-black text-gray-400 w-4">{idx + 1}</span>
+                                <span className="font-bold text-[13px] text-[#1b2559] truncate">{tc.title}</span>
+                             </div>
+                             <div className="flex items-center gap-4 text-[12px] font-bold flex-shrink-0">
+                                <span className="text-blue-600 bg-blue-100 px-2 py-1 rounded-md">{tc.total} học viên</span>
+                                <span className="text-green-600 bg-green-100 px-2 py-1 rounded-md">{tc.completed} hoàn thành</span>
+                             </div>
+                          </div>
+                       )) : <Empty description="Chưa có dữ liệu khóa học" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+                    </div>
+                 </div>
+
+                 {/* Cảnh Báo Lười Học */}
+                 <div className="bg-white p-6 rounded-3xl shadow-sm border-2 border-red-50">
+                    <div className="flex justify-between items-center mb-4">
+                       <div className="flex items-center gap-2">
+                          <AlertCircle className="text-red-500" size={20}/>
+                          <h4 className="font-black text-[#1b2559]">Cảnh Báo Lười Học (&gt; 7 ngày tiến độ 0%)</h4>
+                       </div>
+                       <Badge count={inactiveUsers.length} showZero color="#ff4d4f" />
+                    </div>
+                    <div className="space-y-3 max-h-[220px] overflow-y-auto pr-2">
+                       {inactiveUsers.length > 0 ? inactiveUsers.map((user, idx) => (
+                          <div key={idx} className="flex justify-between items-center border border-gray-100 p-3 rounded-xl hover:border-red-200 transition-colors">
+                             <div className="min-w-0 flex-1">
+                                <div className="font-bold text-[13px] text-[#1b2559] truncate">{user.user?.username}</div>
+                                <div className="text-[11px] text-gray-500 truncate">{user.course?.title}</div>
+                             </div>
+                             <div className="text-right flex-shrink-0 ml-4">
+                                <button
+                                   onClick={() => handleSendReminder(user.user?.id, user.user?.email)}
+                                   className="text-[11px] font-bold text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition-colors"
+                                >
+                                   Nhắc nhở ngay
+                                </button>
+                             </div>
+                          </div>
+                       )) : <Empty description="Không có học viên nào lười học 🥳" image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+                    </div>
+                 </div>
               </div>
 
               {/* Table */}
@@ -1273,135 +2015,219 @@ const AdminDashboard = () => {
           );
         })()}
 
-        {activeTab === 'chat' && (
-          <div className="bg-white rounded-[32px] border border-gray-50 shadow-sm overflow-hidden flex h-[calc(100vh-220px)] animate-in fade-in duration-500">
-            {/* Conversations List */}
-            <div className="w-[350px] border-r border-gray-100 flex flex-col">
-              <div className="p-6 border-b border-gray-50">
-                <h3 className="text-xl font-black text-[#1b2559]">Hội thoại</h3>
-                <p className="text-[13px] text-[#a3aed1] font-medium">Danh sách tin nhắn từ học viên</p>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                {conversations.length === 0 ? (
-                  <div className="p-10 text-center text-[#a3aed1]">Chưa có hội thoại nào</div>
-                ) : (
-                  <List
-                    dataSource={conversations}
-                    renderItem={(u) => (
-                      <List.Item 
-                        onClick={() => handleSelectUser(u)}
-                        className={`cursor-pointer transition-all hover:bg-blue-50 px-6 py-4 flex items-center gap-4 border-none ${selectedUser?.id === u.id ? 'bg-blue-50 border-r-4 border-blue-600' : ''}`}
+        {activeTab === 'chat' && (() => {
+          // Filter conversations locally based on searchChat
+          const filteredConversations = conversations.filter(u => 
+            !searchChat ||
+            (u.username && u.username.toLowerCase().includes(searchChat.toLowerCase())) ||
+            (u.email && u.email.toLowerCase().includes(searchChat.toLowerCase()))
+          );
+
+          return (
+            <div className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden flex h-[calc(100vh-220px)] animate-in fade-in duration-500">
+              {/* Conversations List (Sidebar) */}
+              <div className="w-[360px] bg-[#f8fafc] border-r border-gray-100 flex flex-col animate-in slide-in-from-left duration-300">
+                {/* Header with Title & Search */}
+                <div className="p-6 pb-4 border-b border-gray-100/50 bg-[#f8fafc]">
+                  <h3 className="text-lg font-black text-[#1b2559]">Hội thoại hỗ trợ</h3>
+                  <p className="text-[12px] text-[#a3aed1] font-semibold mb-4">Danh sách tin nhắn từ học viên</p>
+                  
+                  {/* Search bar input */}
+                  <div className="relative">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+                    <input
+                      type="text"
+                      placeholder="Tìm học viên theo tên/email..."
+                      value={searchChat}
+                      onChange={e => setSearchChat(e.target.value)}
+                      className="w-full bg-white border border-gray-200 py-2 pl-9 pr-8 rounded-xl text-[12px] font-semibold focus:ring-2 focus:ring-blue-100 focus:border-blue-400 outline-none transition-all shadow-sm text-slate-700 placeholder-slate-400"
+                    />
+                    {searchChat && (
+                      <button 
+                        onClick={() => setSearchChat('')} 
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 font-bold text-xs"
                       >
-                        <Avatar size={48} src={u.avatar} icon={<UserOutlined />} className="shadow-sm" />
-                        <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-[#1b2559] truncate">{u.username}</h4>
-                          <p className="text-[12px] text-[#a3aed1] truncate">{u.email}</p>
-                        </div>
-                        <Badge status="processing" color="blue" />
-                      </List.Item>
+                        ✕
+                      </button>
                     )}
-                  />
+                  </div>
+                </div>
+
+                {/* Scrollable Conversation List */}
+                <div className="flex-1 overflow-y-auto py-3 space-y-1 bg-[#f8fafc]">
+                  {filteredConversations.length === 0 ? (
+                    <div className="p-10 text-center flex flex-col items-center justify-center">
+                      <MessageSquare className="text-gray-300 mb-2" size={32} />
+                      <p className="text-[#a3aed1] text-[12px] font-semibold">Không tìm thấy hội thoại nào</p>
+                    </div>
+                  ) : (
+                    filteredConversations.map((u) => {
+                      const isActive = selectedUser?.id === u.id;
+                      return (
+                        <div 
+                          key={u.id}
+                          onClick={() => handleSelectUser(u)}
+                          className={`mx-3 p-3.5 rounded-2xl cursor-pointer transition-all duration-200 border flex items-center gap-3.5 select-none relative ${
+                            isActive 
+                              ? 'bg-white text-[#0050b3] border-slate-200/80 shadow-md shadow-slate-100/50' 
+                              : 'bg-transparent text-[#1b2559] border-transparent hover:bg-slate-200/40'
+                          }`}
+                        >
+                          {/* Active Indigo bar indicator on selection */}
+                          {isActive && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-8 bg-blue-600 rounded-r-md" />}
+
+                          <Avatar size={42} src={u.avatar} icon={<UserOutlined />} className="shadow-sm border border-white flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-center mb-0.5">
+                              <h4 className={`text-[13px] truncate ${isActive ? 'font-black text-[#0050b3]' : 'font-bold text-[#1b2559]'}`}>{u.username}</h4>
+                              <Badge status="processing" color="blue" />
+                            </div>
+                            <p className="text-[11px] text-slate-400 truncate font-semibold mb-1">{u.email}</p>
+                            {u.job && (
+                              <span className="text-[10px] bg-slate-200/60 text-slate-500 font-bold px-2 py-0.5 rounded-md border border-slate-300/20">
+                                💼 {u.job}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Chat Window (Main Area) */}
+              <div className="flex-1 flex flex-col bg-white">
+                {selectedUser ? (
+                  <>
+                    {/* Header */}
+                    <div className="px-8 py-5 bg-white border-b border-gray-100 flex items-center justify-between shadow-sm shadow-gray-50/50">
+                      <div className="flex items-center gap-4">
+                        <Avatar size={44} src={selectedUser.avatar} icon={<UserOutlined />} className="border-2 border-white ring-2 ring-blue-50 shadow-sm" />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-black text-[#1b2559] text-base">{selectedUser.username}</h4>
+                            {selectedUser.job && (
+                              <span className="text-[10px] bg-blue-50 text-blue-600 font-bold px-2.5 py-0.5 rounded-full">
+                                {selectedUser.job}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                            <span className="text-[11px] text-green-600 font-bold uppercase tracking-wider">Đang trực tuyến</span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-2 text-gray-400">
+                        <Tooltip title={selectedUser.email}>
+                          <button className="p-2 hover:bg-gray-50 rounded-xl transition-colors"><Info size={18} /></button>
+                        </Tooltip>
+                      </div>
+                    </div>
+                    
+                    {/* Messages panel */}
+                    <div className="flex-1 overflow-y-auto p-8 space-y-6 bg-slate-50/20">
+                      {chatMessages.map((msg, idx) => {
+                        const isMe = msg.isMine || msg.sender?.id !== selectedUser.id;
+                        const isLast = idx === chatMessages.length - 1;
+                        const isRecalled = msg.recalled || msg.isRecalled;
+
+                        if (isRecalled) {
+                          return (
+                            <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'} animate-in fade-in`}>
+                              <div className="max-w-[70%] py-2.5 px-4 rounded-xl border border-dashed border-gray-200 text-gray-400 italic text-[12px] bg-gray-50/50 flex items-center gap-2">
+                                 <span>🚫 Tin nhắn đã được thu hồi</span>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div key={idx} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} group animate-in slide-in-from-bottom-2 duration-200`}>
+                            <div className="relative flex items-center gap-2 max-w-[75%]">
+                              {/* Recall button visible only on hover of admin's own message */}
+                              {isMe && (
+                                  <button 
+                                    onClick={() => handleRecallAdminMessage(msg.id)}
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity p-2 text-red-500 hover:bg-red-50 rounded-lg shadow-sm bg-white border border-red-50"
+                                    title="Thu hồi tin nhắn"
+                                  >
+                                    <UndoOutlined style={{ fontSize: '12px' }} />
+                                  </button>
+                              )}
+                              
+                              <div className={`p-4 rounded-[20px] shadow-sm leading-relaxed ${
+                                isMe 
+                                  ? 'bg-[#0050b3] text-white rounded-tr-none shadow-blue-100/30' 
+                                  : 'bg-[#f1f5f9] text-[#1e293b] rounded-tl-none border border-slate-100 shadow-slate-100/30'
+                              }`}>
+                                <p className="text-[13.5px] leading-relaxed whitespace-pre-wrap font-medium">{msg.content}</p>
+                                <span className={`text-[10px] mt-1.5 block opacity-60 ${isMe ? 'text-right' : 'text-left'}`}>
+                                  {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                            </div>
+                            
+                            {/* Send / Read receipts */}
+                            {isMe && isLast && (
+                              <div className="flex items-center gap-1 mt-1 mr-1.5">
+                                 <span className={`text-[10px] font-bold ${(msg.read || msg.isRead) ? 'text-blue-500' : 'text-gray-400'}`}>
+                                    {(msg.read || msg.isRead) ? 'Đã xem' : 'Đã gửi'}
+                                 </span>
+                                 {(msg.read || msg.isRead) ? (
+                                   <div className="flex text-blue-500 text-[9px]"><CheckOutlined /><CheckOutlined className="-ml-1" /></div>
+                                 ) : (
+                                   <CheckOutlined className="text-gray-400 text-[9px]"/>
+                                 )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <div ref={messagesEndRef} />
+                    </div>
+
+                    {/* Footer / Input area */}
+                    <div className="p-6 bg-white border-t border-gray-100 shadow-lg shadow-slate-100/50">
+                      <div className="flex items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-2xl p-2 pl-4">
+                        <button className="text-gray-400 hover:text-gray-600 transition-colors p-1" title="Đính kèm tài liệu"><Paperclip size={18} /></button>
+                        <button className="text-gray-400 hover:text-gray-600 transition-colors p-1" title="Chọn emoji"><Smile size={18} /></button>
+                        
+                        <input 
+                          type="text"
+                          placeholder="Nhập câu trả lời hỗ trợ học viên..." 
+                          value={adminMessage}
+                          onChange={(e) => setAdminMessage(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') handleSendAdminMessage(); }}
+                          className="flex-1 bg-transparent border-none py-2 px-1 text-[13px] font-medium outline-none text-slate-800 placeholder-slate-400"
+                        />
+                        
+                        <Button 
+                          type="primary" 
+                          icon={<SendOutlined />} 
+                          onClick={handleSendAdminMessage}
+                          className="h-10 w-10 rounded-xl bg-[#0050b3] flex items-center justify-center shadow-md shadow-blue-200 hover:scale-105 active:scale-95 transition-all flex-shrink-0"
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center p-20 bg-slate-50/10 text-center select-none animate-in fade-in duration-300">
+                    <div className="w-24 h-24 bg-gradient-to-tr from-blue-50 to-indigo-50 text-[#0050b3] rounded-full flex items-center justify-center mb-6 shadow-md shadow-slate-100 animate-bounce">
+                      <MessageSquare size={36} />
+                    </div>
+                    <h3 className="text-2xl font-black text-[#1b2559]">Hỗ trợ Học viên</h3>
+                    <p className="text-[#a3aed1] font-medium max-w-sm mt-2 leading-relaxed text-[13.5px]">
+                      Chọn một cuộc hội thoại từ danh sách bên trái để bắt đầu hỗ trợ và trao đổi trực tuyến với học viên.
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
-
-            {/* Chat Window */}
-            <div className="flex-1 flex flex-col bg-[#fbfcff]">
-              {selectedUser ? (
-                <>
-                  <div className="p-6 bg-white border-b border-gray-50 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <Avatar size={40} src={selectedUser.avatar} icon={<UserOutlined />} />
-                      <div>
-                        <h4 className="font-black text-[#1b2559]">{selectedUser.username}</h4>
-                        <span className="text-[11px] text-[#52c41a] font-bold uppercase tracking-wider">Đang trực tuyến</span>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="flex-1 overflow-y-auto p-8 space-y-5">
-                    {chatMessages.map((msg, idx) => {
-                      const isMe = msg.isMine || msg.sender?.id !== selectedUser.id;
-                      const isLast = idx === chatMessages.length - 1;
-                      const isRecalled = msg.recalled || msg.isRecalled;
-
-                      if (isRecalled) {
-                        return (
-                          <div key={idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                            <div className="max-w-[70%] p-3 px-5 rounded-2xl border border-dashed border-gray-200 text-gray-400 italic text-[13px] bg-gray-50/50">
-                               🚫 Tin nhắn đã được thu hồi
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div key={idx} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                          <div className="group relative flex items-center gap-2 max-w-[75%]">
-                            {/* Recall button for Admin's own messages */}
-                            {isMe && (
-                                <button 
-                                  onClick={() => handleRecallAdminMessage(msg.id)}
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-2 text-red-400 hover:bg-red-50 rounded-lg"
-                                  title="Thu hồi tin nhắn"
-                                >
-                                  <UndoOutlined size={14} />
-                                </button>
-                            )}
-                            
-                            <div className={`p-4 rounded-2xl shadow-sm ${isMe ? 'bg-[#0050b3] text-white rounded-tr-none' : 'bg-white text-[#1b2559] rounded-tl-none border border-gray-100'}`}>
-                              <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
-                              <span className={`text-[10px] mt-1 block opacity-60 ${isMe ? 'text-right' : 'text-left'}`}>
-                                {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            </div>
-                          </div>
-                          
-                          {/* Read status for admin's last message */}
-                          {isMe && isLast && (
-                            <div className="flex items-center gap-1 mt-1 mr-1">
-                               <span className={`text-[10px] font-bold ${(msg.read || msg.isRead) ? 'text-blue-500' : 'text-gray-400'}`}>
-                                  {(msg.read || msg.isRead) ? 'Đã xem' : 'Đã gửi'}
-                               </span>
-                               {(msg.read || msg.isRead) ? <CheckOutlined className="text-blue-500 text-[10px]"/> : <CheckOutlined className="text-gray-400 text-[10px]"/>}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                    <div ref={messagesEndRef} />
-                  </div>
-
-                  <div className="p-6 bg-white border-t border-gray-50">
-                    <div className="flex gap-4">
-                      <Input 
-                        placeholder="Nhập câu trả lời..." 
-                        value={adminMessage}
-                        onChange={(e) => setAdminMessage(e.target.value)}
-                        onPressEnter={handleSendAdminMessage}
-                        className="rounded-2xl border-2 h-12 font-medium"
-                      />
-                      <Button 
-                        type="primary" 
-                        icon={<SendOutlined />} 
-                        onClick={handleSendAdminMessage}
-                        className="h-12 w-12 rounded-2xl bg-[#0050b3] flex items-center justify-center shadow-lg shadow-blue-200"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center p-20 text-center">
-                  <div className="w-24 h-24 bg-blue-50 text-[#0050b3] rounded-full flex items-center justify-center mb-6">
-                    <MessageSquare size={40} />
-                  </div>
-                  <h3 className="text-2xl font-black text-[#1b2559]">Chào Admin!</h3>
-                  <p className="text-[#a3aed1] font-medium max-w-sm">Chọn một học viên từ danh sách bên trái để bắt đầu hỗ trợ trực tuyến.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </main>
 
       {/* MODALS SECTION */}

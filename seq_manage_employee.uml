@@ -1,0 +1,34 @@
+@startuml
+title Sơ đồ tuần tự: Quản lý nhân sự nội bộ B2B
+
+actor "Quản lý Doanh nghiệp" as Admin
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+Admin -> FE : Điền Email nhân viên cần thêm
+activate FE
+FE -> BE : Gửi yêu cầu thêm nhân sự
+activate BE
+
+BE -> DB : Cập nhật tài khoản (Gán CompanyId)
+activate DB
+DB --> BE : Xác nhận lưu
+deactivate DB
+
+BE --> FE : Thông báo thành công
+deactivate BE
+FE --> Admin : Cập nhật danh sách nhân sự công ty
+
+Admin -> FE : Gán khóa học bắt buộc cho nhân sự
+FE -> BE : Gửi yêu cầu ghi danh (UserId, CourseIds)
+activate BE
+BE -> DB : Tạo hàng loạt bản ghi Enrollment
+activate DB
+DB --> BE : Xác nhận tạo thành công
+deactivate DB
+BE --> FE : Báo gán khóa học hoàn tất
+deactivate BE
+FE --> Admin : Hiển thị trạng thái thành công
+deactivate FE
+@enduml

@@ -61,11 +61,17 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
   private String parseJwt(HttpServletRequest request) {
     String headerAuth = request.getHeader("Authorization");
+    String token = null;
 
     if (StringUtils.hasText(headerAuth) && headerAuth.startsWith("Bearer ")) {
-      return headerAuth.substring(7);
+      token = headerAuth.substring(7).trim();
+    } else {
+      token = jwtUtils.getJwtFromCookies(request);
     }
 
-    return jwtUtils.getJwtFromCookies(request);
+    if (token != null && !token.isEmpty() && !token.equals("null") && !token.equals("undefined")) {
+      return token;
+    }
+    return null;
   }
 }

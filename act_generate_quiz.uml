@@ -1,0 +1,41 @@
+@startuml
+title Sơ đồ Hoạt động: Sinh bài kiểm tra trắc nghiệm bằng AI (Swimlane)
+
+|Quản trị viên|
+start
+:Mở Quản lý bài kiểm tra (Quiz);
+:Chọn tính năng "AI Auto Generate";
+
+|Hệ thống|
+:Gửi nội dung bài giảng hiện tại sang AI;
+
+|Hệ thống AI|
+:Phân tích & Tóm tắt ý chính của nội dung;
+:Tự động sinh các câu trắc nghiệm & Đáp án;
+:Trả về cấu trúc JSON;
+
+|Hệ thống|
+:Chuyển hóa JSON thành danh sách bản nháp (Draft);
+:Hiển thị danh sách lên giao diện;
+
+|Quản trị viên|
+repeat
+  :Đọc và Kiểm duyệt từng câu hỏi;
+  if (Chất lượng câu hỏi?) then (Cần sửa)
+    :Chỉnh sửa lại nội dung hoặc đáp án sai;
+  else (Đã chuẩn)
+    :Giữ nguyên;
+  endif
+repeat while (Đã duyệt hết danh sách?) is (Chưa)
+-> Đã xong;
+
+:Nhấn Phê duyệt & Lưu vào ngân hàng câu hỏi;
+
+|Hệ thống|
+:Cập nhật dữ liệu vào Cơ sở dữ liệu;
+:Gắn bộ câu hỏi vào Bài kiểm tra;
+
+|Quản trị viên|
+:Hoàn tất quy trình;
+stop
+@enduml

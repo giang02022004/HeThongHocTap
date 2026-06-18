@@ -1,0 +1,31 @@
+@startuml
+title Sơ đồ tuần tự: Xem báo cáo doanh nghiệp B2B
+
+actor "Quản lý Doanh nghiệp" as Admin
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+Admin -> FE : Truy cập trang Báo cáo thống kê
+activate FE
+FE -> BE : Yêu cầu dữ liệu báo cáo (theo CompanyId)
+activate BE
+
+BE -> DB : Truy vấn danh sách nhân viên
+activate DB
+DB --> BE : Trả về danh sách nhân viên
+deactivate DB
+
+BE -> DB : Truy vấn tiến độ học tập & điểm số
+activate DB
+DB --> BE : Trả về dữ liệu tiến độ
+deactivate DB
+
+BE -> BE : Tổng hợp và tính toán số liệu
+BE --> FE : Trả về báo cáo (JSON)
+deactivate BE
+
+FE -> FE : Xử lý render biểu đồ (Recharts)
+FE --> Admin : Hiển thị Dashboard báo cáo
+deactivate FE
+@enduml

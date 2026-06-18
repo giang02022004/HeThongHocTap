@@ -13,11 +13,14 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     @Query("SELECT c FROM Course c LEFT JOIN FETCH c.category WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL)")
     List<Course> findAllActive();
 
-    @Query("SELECT c FROM Course c WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL)")
-    org.springframework.data.domain.Page<Course> findAllActive(org.springframework.data.domain.Pageable pageable);
+    @Query("SELECT c FROM Course c WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL OR (:companyId IS NOT NULL AND c.company.id = :companyId))")
+    org.springframework.data.domain.Page<Course> findAllAvailable(@org.springframework.data.repository.query.Param("companyId") Long companyId, org.springframework.data.domain.Pageable pageable);
 
-    @Query("SELECT c FROM Course c WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL) AND (c.category.id = :categoryId)")
-    org.springframework.data.domain.Page<Course> findAllByCategoryIdAndActive(@org.springframework.data.repository.query.Param("categoryId") Long categoryId, org.springframework.data.domain.Pageable pageable);
+    @Query("SELECT c FROM Course c WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL OR (:companyId IS NOT NULL AND c.company.id = :companyId)) AND (c.category.id = :categoryId)")
+    org.springframework.data.domain.Page<Course> findAllAvailableByCategoryId(@org.springframework.data.repository.query.Param("companyId") Long companyId, @org.springframework.data.repository.query.Param("categoryId") Long categoryId, org.springframework.data.domain.Pageable pageable);
+
+    @Query("SELECT c FROM Course c WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL OR (:companyId IS NOT NULL AND c.company.id = :companyId)) AND (c.category.id IN :categoryIds)")
+    org.springframework.data.domain.Page<Course> findAllAvailableByCategoryIdIn(@org.springframework.data.repository.query.Param("companyId") Long companyId, @org.springframework.data.repository.query.Param("categoryIds") List<Long> categoryIds, org.springframework.data.domain.Pageable pageable);
 
     @Query("SELECT c FROM Course c LEFT JOIN FETCH c.category WHERE (c.status != 'deleted' OR c.status IS NULL) AND (c.isPrivate = false OR c.isPrivate IS NULL)")
     List<Course> findAllActiveAdmin();

@@ -1,0 +1,37 @@
+@startuml
+title Sơ đồ tuần tự: Xác thực điểm danh khuôn mặt
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Dịch vụ AI" as AI
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Yêu cầu xem nội dung bài học
+activate FE
+FE -> User : Yêu cầu chụp ảnh khuôn mặt
+User --> FE : Cung cấp ảnh chụp
+FE -> BE : Gửi dữ liệu xác thực điểm danh
+activate BE
+
+BE -> DB : Lấy ảnh khuôn mặt mẫu
+activate DB
+DB --> BE : Trả về ảnh mẫu
+deactivate DB
+
+BE -> AI : Yêu cầu so khớp khuôn mặt
+activate AI
+AI -> AI : Xử lý nhận diện
+AI --> BE : Trả về tỷ lệ khớp
+deactivate AI
+
+BE -> DB : Lưu trạng thái điểm danh
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+BE --> FE : Trả về kết quả xác thực
+deactivate BE
+
+FE --> User : Mở khóa bài học hoặc Báo lỗi
+deactivate FE
+@enduml

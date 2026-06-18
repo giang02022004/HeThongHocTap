@@ -22,11 +22,13 @@ public class JwtResponse {
   private String companyName;
   private String companyLogo;
   private String companyTheme;
+  private String faceImage;
+  private String ageGroup;
 
   public JwtResponse(String accessToken, Long id, String username, String email, List<String> roles,
                     String job, String goals, String interests, String skills, String level,
                     String learningStyle, String behaviorSummary, Long companyId,
-                    String companyName, String companyLogo, String companyTheme) {
+                    String companyName, String companyLogo, String companyTheme, String faceImage, String ageGroup) {
     this.token = accessToken;
     this.id = id;
     this.username = username;
@@ -43,5 +45,7 @@ public class JwtResponse {
     this.companyName = companyName;
     this.companyLogo = companyLogo;
     this.companyTheme = companyTheme;
+    this.faceImage = faceImage;
+    this.ageGroup = ageGroup;
   }
 }

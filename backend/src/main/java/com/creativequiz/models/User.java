@@ -48,6 +48,9 @@ public class User {
     @Column(name = "phong_cach_hoc")
     private String learningStyle;
 
+    @Column(name = "nhom_tuoi")
+    private String ageGroup;
+
     @Column(name = "tom_tat_hanh_vi", columnDefinition = "TEXT")
     private String behaviorSummary;
 
@@ -59,6 +62,9 @@ public class User {
 
     @Column(name = "ai_roadmap", columnDefinition = "TEXT")
     private String aiRoadmap;
+
+    @Column(name = "face_image", columnDefinition = "LONGTEXT")
+    private String faceImage; // Dữ liệu ảnh khuôn mặt mẫu (Base64)
 
     @Column(name = "ngay_tao", insertable = false, updatable = false)
     private Timestamp createdAt;

@@ -58,9 +58,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     List<String> authorization = accessor.getNativeHeader("X-Authorization");
                     if (authorization != null && !authorization.isEmpty()) {
                         String jwt = authorization.get(0);
-                        if (jwtUtils.validateJwtToken(jwt)) {
-                            String userId = jwtUtils.getUserIdFromJwtToken(jwt);
-                            UserDetails userDetails = userDetailsService.loadUserById(Long.parseLong(userId));
+                        if (jwt != null && !jwt.trim().isEmpty() && !jwt.equals("null") && !jwt.equals("undefined")) {
+                            if (jwtUtils.validateJwtToken(jwt)) {
+                                String userId = jwtUtils.getUserIdFromJwtToken(jwt);
+                                UserDetails userDetails = userDetailsService.loadUserById(Long.parseLong(userId));
 
                             // Kiểm tra user bị ban trước khi cho phép kết nối WebSocket
                             userRepository.findById(Long.parseLong(userId)).ifPresent(u -> {
@@ -75,6 +76,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
                             SecurityContextHolder.getContext().setAuthentication(authentication);
                             accessor.setUser(authentication);
+                        }
                         }
                     }
                 }

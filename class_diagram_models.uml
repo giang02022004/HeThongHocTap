@@ -1,0 +1,238 @@
+@startuml
+title Sơ đồ Lớp Tổng thể (Class Diagram) - Tầng Entity (Từ JPA Models)
+
+skinparam class {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+    AttributeIconSize 0
+}
+skinparam linetype ortho
+skinparam nodesep 120
+skinparam ranksep 100
+skinparam pad 20
+
+' === ĐỊNH NGHĨA CÁC LỚP THỰC THỂ ===
+
+class DoanhNghiep <<Company>> {
+  - maDoanhNghiep : Long
+  - tenDoanhNghiep : String
+  - tenMienPhu : String
+  - duongDanLogo : String
+  - mauChuDao : String
+  - trangThai : String
+  - tuyChinhNganhNghe : String
+  - tuyChinhKyNang : String
+  - tuyChinhMucTieu : String
+  - tuyChinhSoThich : String
+  - ngayTao : Timestamp
+}
+
+class NguoiDung <<User>> {
+  - maNguoiDung : Long
+  - tenDangNhap : String
+  - email : String
+  - matKhau : String
+  - vaiTro : String
+  - trinhDo : String
+  - soThich : String
+  - kyNang : String
+  - ngheNghiep : String
+  - mucTieu : String
+  - phongCachHoc : String
+  - tomTatHanhVi : String
+  - trangThai : String
+  - hinhDaiDien : String
+  - loTrinhAI : String
+  - anhKhuonMat : String
+  - ngayTao : Timestamp
+  - doanhNghiep : DoanhNghiep
+  + layDanhSachVaiTro() : List<String>
+}
+
+class DanhMuc <<Category>> {
+  - maDanhMuc : Long
+  - tenDanhMuc : String
+  - moTa : String
+  - trangThai : String
+  - kieuRiengTu : Boolean
+  - danhMucCha : DanhMuc
+  - doanhNghiep : DoanhNghiep
+}
+
+class KhoaHoc <<Course>> {
+  - maKhoaHoc : Long
+  - tieuDe : String
+  - moTa : String
+  - capDo : String
+  - trangThai : String
+  - hinhAnh : String
+  - ngayTao : Timestamp
+  - kieuRiengTu : Boolean
+  - danhMuc : DanhMuc
+  - doanhNghiep : DoanhNghiep
+}
+
+class BaiGiang <<Lesson>> {
+  - maBaiGiang : Long
+  - tieuDe : String
+  - noiDung : String
+  - thuTu : Integer
+  - khoaHoc : KhoaHoc
+}
+
+class VideoBaiHoc <<VideoLesson>> {
+  - maVideo : Long
+  - tieuDe : String
+  - duongDanVideo : String
+  - hinhThuNho : String
+  - thoiLuong : Integer
+  - baiGiang : BaiGiang
+}
+
+class NoiDungDoc <<ReadingContent>> {
+  - maNoiDung : Long
+  - noiDung : String
+  - baiGiang : BaiGiang
+}
+
+class BaiKiemTra <<Quiz>> {
+  - maBaiKiemTra : Long
+  - tieuDe : String
+  - capDo : String
+  - khoaHoc : KhoaHoc
+}
+
+class CauHoi <<Question>> {
+  - maCauHoi : Long
+  - noiDung : String
+  - doKho : String
+  - doKhoAI : String
+  - loaiCauHoi : String
+  - baiKiemTra : BaiKiemTra
+  - baiGiang : BaiGiang
+  + layMaBaiGiang() : Long
+}
+
+class DapAn <<Answer>> {
+  - maDapAn : Long
+  - noiDung : String
+  - laDapAnDung : Boolean
+  - giaiThich : String
+  - cauHoi : CauHoi
+}
+
+class GhiDanh <<Enrollment>> {
+  - maGhiDanh : Long
+  - ngayGhiDanh : Timestamp
+  - nguoiDung : NguoiDung
+  - khoaHoc : KhoaHoc
+}
+
+class TienDoHoc <<LearningProgress>> {
+  - maTienDo : Long
+  - daXemVideo : Boolean
+  - daLamBai : Boolean
+  - thoiGianXem : Integer
+  - nguoiDung : NguoiDung
+  - baiGiang : BaiGiang
+}
+
+class KetQuaThi <<QuizResult>> {
+  - maKetQua : Long
+  - diemSo : Float
+  - danhGiaCapDo : String
+  - thoiGianLam : Integer
+  - ngayNopBai : Timestamp
+  - nguoiDung : NguoiDung
+  - baiKiemTra : BaiKiemTra
+}
+
+class BaiThiNhap <<QuizDraft>> {
+  - maBanNhap : Long
+  - duLieuNhap : String
+  - ngayCapNhat : Timestamp
+  - nguoiDung : NguoiDung
+  - baiKiemTra : BaiKiemTra
+}
+
+class TinNhanChat <<ChatMessage>> {
+  - maTinNhan : Long
+  - noiDung : String
+  - ngayTao : Timestamp
+  - daDoc : Boolean
+  - daThuHoi : Boolean
+  - nguoiGui : NguoiDung
+  - nguoiNhan : NguoiDung
+  + kiemTraDaDoc() : boolean
+  + kiemTraThuHoi() : boolean
+  + datTrangThaiDoc(daDoc: boolean) : void
+  + datTrangThaiThuHoi(daThuHoi: boolean) : void
+}
+
+class TinNhanAI <<AiChatMessage>> {
+  - maTinNhanAI : Long
+  - vaiTro : String
+  - noiDung : String
+  - ngayTao : Timestamp
+  - nguoiDung : NguoiDung
+}
+
+class NhatKyHoatDong <<UserActivity>> {
+  - maNhatKy : Long
+  - loaiHoatDong : String
+  - maDoiTuong : Long
+  - chiTiet : String
+  - thoiGian : Timestamp
+  - nguoiDung : NguoiDung
+}
+
+' === MỐI QUAN HỆ CỦA CÁC LỚP (RELATIONSHIPS) MAPPING THEO ENTITY ===
+
+' Thiết lập khoảng cách cho các đường nối để tránh đâm xuyên
+DoanhNghiep -[hidden]right- DanhMuc
+
+' Phân cấp Doanh Nghiệp
+DoanhNghiep "1" -down-> "*" KhoaHoc
+DoanhNghiep "1" -down-> "*" DanhMuc
+
+' Phân cấp Danh Mục
+DanhMuc "1" --> "*" DanhMuc : danhMucCha / danhMucCon
+DanhMuc "1" -down-> "*" KhoaHoc
+
+' Phân cấp Khóa Học
+KhoaHoc "1" *--down-> "*" BaiGiang
+KhoaHoc "1" *-down-> "*" BaiKiemTra
+
+' Cấu trúc Bài Giảng (Composition One-To-Many)
+BaiGiang "1" *-down-> "*" VideoBaiHoc
+BaiGiang "1" *-down-> "*" NoiDungDoc
+
+' Cấu trúc Bài Kiểm Tra
+BaiKiemTra "1" *-down-> "*" CauHoi
+CauHoi "1" *-down-> "*" DapAn
+CauHoi "*" -up-> "1" BaiGiang : kham_khao
+
+' Cấu trúc về Người Dùng và Các bảng Trung Gian
+DoanhNghiep "1" -right-> "*" NguoiDung
+NguoiDung -[hidden]down- GhiDanh
+
+NguoiDung "1" -right-> "*" GhiDanh
+GhiDanh "*" -right-> "1" KhoaHoc
+
+NguoiDung "1" -right-> "*" TienDoHoc
+TienDoHoc "*" -right-> "1" BaiGiang
+
+NguoiDung "1" -right-> "*" KetQuaThi
+KetQuaThi "*" -up-> "1" BaiKiemTra
+
+NguoiDung "1" -right-> "*" BaiThiNhap
+BaiThiNhap "*" -up-> "1" BaiKiemTra
+
+' Các hành vi râu ria của của Người Dùng (Đẩy xuống dưới và sang trái để tránh rối)
+NguoiDung "1" -down-> "*" NhatKyHoatDong : tao_nhat_ky
+NguoiDung "1" -left-> "*" TinNhanAI : nhan_tin_bot
+NguoiDung "1" -left-> "*" TinNhanChat : gui_tin
+NguoiDung "1" -left-> "*" TinNhanChat : nhan_tin
+
+@enduml

@@ -1,0 +1,47 @@
+@startuml
+title Sơ đồ tuần tự: Làm bài kiểm tra & Sinh câu hỏi
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Dịch vụ AI" as AI
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Chọn làm bài kiểm tra
+activate FE
+FE -> BE : Yêu cầu lấy đề thi
+activate BE
+
+BE -> DB : Lấy tài liệu bài giảng & ngân hàng câu hỏi
+activate DB
+DB --> BE : Trả về dữ liệu
+deactivate DB
+
+BE -> AI : Yêu cầu sinh câu hỏi tự động (nếu thiếu)
+activate AI
+AI --> BE : Trả về tập câu hỏi trắc nghiệm
+deactivate AI
+
+BE -> DB : Cập nhật lại ngân hàng câu hỏi
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+
+BE --> FE : Gửi danh sách câu hỏi đề thi
+deactivate BE
+FE --> User : Hiển thị giao diện bài kiểm tra
+
+User -> FE : Nộp bài
+FE -> BE : Gửi kết quả làm bài
+activate BE
+BE -> BE : Chấm điểm tự động
+BE -> DB : Lưu kết quả & Cập nhật tiến độ
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+BE --> FE : Trả về điểm số
+deactivate BE
+
+FE --> User : Hiển thị kết quả
+deactivate FE
+@enduml

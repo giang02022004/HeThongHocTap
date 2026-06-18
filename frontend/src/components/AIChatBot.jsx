@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Minimize2
 } from 'lucide-react';
-import { useMatch, useLocation } from 'react-router-dom';
+import { useMatch, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import api from '../api/axios';
 
@@ -22,6 +22,7 @@ const AIChatBot = () => {
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
   const dragControls = useDragControls();
+  const navigate = useNavigate();
 
   // Tự động lấy lessonId từ URL (dạng /quiz/:id)
   const match = useMatch('/quiz/:id');
@@ -70,14 +71,17 @@ const AIChatBot = () => {
     setIsLoading(true);
 
     try {
-      // Gọi thẳng sang Python port 8000
-      const res = await axios.post('http://localhost:8000/ai/chat', { 
-        user_id: user.id,
+      // Gọi thông qua Java Backend thay vì gọi thẳng Python
+      const res = await api.post('/ai/chat', { 
         message: textToSend,
-        lesson_id: currentLessonId 
+        lessonId: currentLessonId 
       });
       
-      setMessages(prev => [...prev, { role: 'assistant', content: res.data.response }]);
+      setMessages(prev => [...prev, { 
+        role: 'assistant', 
+        content: res.data.response,
+        suggestedCourses: res.data.suggestedCourses 
+      }]);
     } catch (_) {
       setMessages(prev => [...prev, { 
         role: 'assistant', 
@@ -165,6 +169,26 @@ const AIChatBot = () => {
                       : 'bg-white text-[#2b3674] rounded-tl-none border border-gray-100/50'
                     }`}>
                       {msg.content}
+                      {msg.suggestedCourses && msg.suggestedCourses.length > 0 && (
+                        <div className="mt-4 flex flex-col gap-3">
+                          {msg.suggestedCourses.map(c => (
+                            <div key={c.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200 shadow-sm">
+                               {c.imageUrl && (
+                                  <img 
+                                      src={c.imageUrl.startsWith('http') ? c.imageUrl : `http://localhost:8080/api/files/${c.imageUrl}`} 
+                                      alt={c.title} 
+                                      className="w-16 h-16 object-cover rounded-lg shrink-0 border border-gray-100" 
+                                  />
+                               )}
+                               <div className="flex-1 min-w-0">
+                                 <h4 className="font-semibold text-[14px] text-[#2b3674] line-clamp-2 leading-tight">{c.title}</h4>
+                                 <p className="text-[12px] text-gray-500 truncate mt-1">{c.category}</p>
+                                 <button onClick={() => navigate(`/?highlight_course=${c.id}`)} className="text-[12px] text-blue-600 font-medium hover:underline mt-1 inline-block text-left">Xem chi tiết</button>
+                               </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </motion.div>

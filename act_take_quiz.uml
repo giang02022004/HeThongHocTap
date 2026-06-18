@@ -1,0 +1,63 @@
+@startuml
+title Sơ đồ Hoạt động: Làm bài kiểm tra (Tích hợp AI) (Swimlane)
+skinparam linetype ortho
+
+|Học viên|
+start
+:Chọn bài kiểm tra trong khóa học;
+
+|Hệ thống|
+:Yêu cầu bật Camera;
+:Hiển thị luồng Video;
+
+|Học viên|
+:Đưa khuôn mặt vào khung hình;
+:Xác nhận chụp;
+
+|Hệ thống AI|
+:Trích xuất đặc trưng khuôn mặt;
+:So sánh với ảnh gốc (Base Face);
+if (Khớp dữ liệu?) then (Không khớp)
+  |Hệ thống|
+  :Cảnh báo lỗi xác thực;
+  :Ghi nhận số lần thất bại;
+  if (Thất bại > 3 lần?) then (Có)
+    :Khóa bài thi tạm thời;
+    :Gửi cảnh báo gian lận cho Quản lý;
+    stop
+  else (Không)
+    |Học viên|
+    :Chụp lại khuôn mặt;
+  endif
+else (Khớp 100%)
+  |Hệ thống|
+  :Cho phép làm bài thi;
+  :Tải danh sách câu hỏi;
+endif
+
+|Học viên|
+repeat
+  :Đọc câu hỏi;
+  :Chọn đáp án;
+  |Hệ thống|
+  :Tự động lưu nháp (Auto Save Draft);
+repeat while (Còn câu hỏi?) is (Còn)
+-> Hết câu hỏi;
+
+|Học viên|
+:Nhấn "Nộp bài";
+
+|Hệ thống|
+:Tính toán điểm số;
+:Lưu kết quả vào Database;
+:Xóa bản nháp (Draft);
+:Hiển thị điểm số & Đáp án đúng;
+
+if (Điểm >= Yêu cầu tối thiểu?) then (Có)
+  :Cấp phát chứng chỉ;
+else (Không)
+  :Gợi ý học lại;
+endif
+
+stop
+@enduml

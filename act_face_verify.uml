@@ -1,0 +1,34 @@
+@startuml
+title Sơ đồ Hoạt động: Xác thực Điểm danh Khuôn mặt (Swimlane)
+
+|Người học|
+start
+:Bấm chọn Video / Bài thi;
+:Bật Camera chụp ảnh;
+
+|Hệ thống|
+:Trích xuất ảnh khuôn mặt mẫu từ DB;
+
+if (Đã có ảnh mẫu?) then (Chưa có)
+  :Yêu cầu đăng ký khuôn mặt;
+  |Người học|
+  :Chụp và đăng ký ảnh gốc;
+  |Hệ thống|
+  :Lưu ảnh làm gốc;
+  stop
+else (Đã có)
+  :Dịch vụ AI nhận diện so khớp;
+  if (Hai khuôn mặt khớp?) then (Khớp)
+    :Lưu trạng thái điểm danh;
+    :Mở khóa nội dung bài học;
+    |Người học|
+    :Xem video / Làm bài thi;
+    stop
+  else (Không khớp)
+    |Hệ thống|
+    :Cảnh báo lỗi không chính chủ;
+    :Chặn truy cập;
+    stop
+  endif
+endif
+@enduml

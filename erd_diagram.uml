@@ -1,0 +1,226 @@
+@startuml
+title Sơ đồ Thực thể Liên kết (ERD) - Cơ sở dữ liệu (Dựa trên Models Java)
+
+hide circle
+skinparam linetype ortho
+skinparam class {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+}
+
+entity "User" {
+  * id : BIGINT <<PK>>
+  --
+  username : VARCHAR
+  email : VARCHAR
+  password : VARCHAR
+  role : VARCHAR
+  level : VARCHAR
+  status : VARCHAR
+  interests : VARCHAR
+  skills : VARCHAR
+  job : VARCHAR
+  goals : VARCHAR
+  learningStyle : VARCHAR
+  avatar : VARCHAR
+  aiRoadmap : TEXT
+  faceImage : LONGTEXT
+  createdAt : TIMESTAMP
+  company_id : BIGINT <<FK>>
+}
+
+entity "Company" {
+  * id : BIGINT <<PK>>
+  --
+  name : VARCHAR
+  subdomain : VARCHAR
+  logoUrl : VARCHAR
+  themeColor : VARCHAR
+  status : VARCHAR
+  customJobs : VARCHAR
+  customSkills : VARCHAR
+  customGoals : VARCHAR
+  customInterests : VARCHAR
+  createdAt : TIMESTAMP
+}
+
+entity "Category" {
+  * id : BIGINT <<PK>>
+  --
+  name : VARCHAR
+  description : VARCHAR
+  status : VARCHAR
+  isPrivate : BOOLEAN
+  parent_id : BIGINT <<FK>>
+  company_id : BIGINT <<FK>>
+}
+
+entity "Course" {
+  * id : BIGINT <<PK>>
+  --
+  title : VARCHAR
+  description : TEXT
+  level : VARCHAR
+  status : VARCHAR
+  imageUrl : VARCHAR
+  isPrivate : BOOLEAN
+  createdAt : TIMESTAMP
+  category_id : BIGINT <<FK>>
+  company_id : BIGINT <<FK>>
+}
+
+entity "Lesson" {
+  * id : BIGINT <<PK>>
+  --
+  title : VARCHAR
+  content : TEXT
+  orderIndex : INT
+  course_id : BIGINT <<FK>>
+}
+
+entity "VideoLesson" {
+  * id : BIGINT <<PK>>
+  --
+  title : VARCHAR
+  url : VARCHAR
+  thumbnail : VARCHAR
+  duration : INT
+  lesson_id : BIGINT <<FK>>
+}
+
+entity "ReadingContent" {
+  * id : BIGINT <<PK>>
+  --
+  content : TEXT
+  lesson_id : BIGINT <<FK>>
+}
+
+entity "Quiz" {
+  * id : BIGINT <<PK>>
+  --
+  title : VARCHAR
+  level : VARCHAR
+  course_id : BIGINT <<FK>>
+}
+
+entity "Question" {
+  * id : BIGINT <<PK>>
+  --
+  text : TEXT
+  difficulty : VARCHAR
+  aiLevel : VARCHAR
+  type : VARCHAR
+  quiz_id : BIGINT <<FK>>
+  lesson_id : BIGINT <<FK>>
+}
+
+entity "Answer" {
+  * id : BIGINT <<PK>>
+  --
+  text : TEXT
+  isCorrect : BOOLEAN
+  explanation : TEXT
+  question_id : BIGINT <<FK>>
+}
+
+entity "QuizResult" {
+  * id : BIGINT <<PK>>
+  --
+  score : FLOAT
+  level : VARCHAR
+  timeTaken : INT
+  submittedAt : TIMESTAMP
+  user_id : BIGINT <<FK>>
+  quiz_id : BIGINT <<FK>>
+}
+
+entity "QuizDraft" {
+  * id : BIGINT <<PK>>
+  --
+  duLieuNhap : TEXT
+  ngayCapNhat : TIMESTAMP
+  user_id : BIGINT <<FK>>
+  quiz_id : BIGINT <<FK>>
+}
+
+entity "Enrollment" {
+  * id : BIGINT <<PK>>
+  --
+  enrolledAt : TIMESTAMP
+  user_id : BIGINT <<FK>>
+  course_id : BIGINT <<FK>>
+}
+
+entity "LearningProgress" {
+  * id : BIGINT <<PK>>
+  --
+  watchedVideo : BOOLEAN
+  doneQuiz : BOOLEAN
+  watchTime : INT
+  user_id : BIGINT <<FK>>
+  lesson_id : BIGINT <<FK>>
+}
+
+entity "UserActivity" {
+  * id : BIGINT <<PK>>
+  --
+  activityType : VARCHAR
+  targetId : BIGINT
+  details : VARCHAR
+  timestamp : TIMESTAMP
+  user_id : BIGINT <<FK>>
+}
+
+entity "ChatMessage" {
+  * id : BIGINT <<PK>>
+  --
+  content : TEXT
+  isRead : BOOLEAN
+  isRecalled : BOOLEAN
+  createdAt : TIMESTAMP
+  sender_id : BIGINT <<FK>>
+  recipient_id : BIGINT <<FK>>
+}
+
+entity "AiChatMessage" {
+  * id : BIGINT <<PK>>
+  --
+  role : VARCHAR
+  content : TEXT
+  createdAt : TIMESTAMP
+  user_id : BIGINT <<FK>>
+}
+
+' Khai báo Liên kết
+Company ||--o{ User : "1:N"
+Company ||--o{ Category : "1:N"
+Company ||--o{ Course : "1:N"
+
+Category ||--o{ Category : "parent"
+Category ||--o{ Course : "1:N"
+
+Course ||--o{ Lesson : "1:N"
+Course ||--o{ Quiz : "1:N"
+Course ||--o{ Enrollment : "1:N"
+
+User ||--o{ Enrollment : "1:N"
+User ||--o{ LearningProgress : "1:N"
+User ||--o{ QuizResult : "1:N"
+User ||--o{ QuizDraft : "1:N"
+User ||--o{ UserActivity : "1:N"
+User ||--o{ ChatMessage : "sender/recipient"
+User ||--o{ AiChatMessage : "1:N"
+
+Lesson ||--o{ VideoLesson : "1:N"
+Lesson ||--o{ ReadingContent : "1:N"
+Lesson ||--o{ Question : "1:N"
+Lesson ||--o{ LearningProgress : "1:N"
+
+Quiz ||--o{ Question : "1:N"
+Quiz ||--o{ QuizResult : "1:N"
+Quiz ||--o{ QuizDraft : "1:N"
+
+Question ||--o{ Answer : "1:N"
+
+@enduml

@@ -90,7 +90,9 @@ public class AuthController {
                          company != null ? company.getId() : null,
                          company != null ? company.getName() : null,
                          company != null ? company.getLogoUrl() : null,
-                         company != null ? company.getThemeColor() : null));
+                         company != null ? company.getThemeColor() : null,
+                         userEntity.getFaceImage(),
+                         thongTinNguoiDung.getAgeGroup()));
   }
 
   @PostMapping("/signout")

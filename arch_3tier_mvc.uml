@@ -1,0 +1,140 @@
+@startuml
+title Mô Hình Kiến Trúc 3 Tầng / MVC — Hệ Thống Học Tập Thông Minh
+
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 13
+skinparam backgroundColor #FAFAFA
+skinparam roundCorner 10
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam ArrowColor #4A6FA5
+skinparam ArrowThickness 2
+
+skinparam package {
+    BackgroundColor #EBF3FB
+    BorderColor #4A6FA5
+    BorderThickness 2
+    FontColor #1A3A5C
+    FontStyle bold
+    FontSize 14
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #4A6FA5
+    BorderThickness 1.5
+    FontColor #1A3A5C
+    FontSize 12
+}
+
+skinparam note {
+    BackgroundColor #FFF9C4
+    BorderColor #F0A500
+    FontColor #333333
+    FontSize 11
+}
+
+' ============================================================
+' TẦNG 1: PRESENTATION TIER (Client)
+' ============================================================
+package "<<Presentation Tier>>\nTầng Giao Diện (Client)" as T1 #EBF3FB {
+    package "🌐 Web App (React + Vite)" as WebPkg {
+        component "[View]\nPages / Components\n(Ant Design + Framer Motion)" as View
+        component "[Router]\nReact Router DOM v7" as Router
+        component "[State]\nAxios + Context API" as State
+    }
+
+    package "📱 Mobile App (Capacitor)" as MobilePkg {
+        component "[View]\nMobile UI (PWA)" as MobileView
+        component "[WebSocket]\nStomp.js / SockJS\n(Real-time Chat)" as WS
+    }
+}
+
+' ============================================================
+' TẦNG 2: BUSINESS LOGIC TIER (Application)
+' ============================================================
+package "<<Application Tier>>\nTầng Xử Lý Nghiệp Vụ" as T2 #EBF4ED {
+
+    package "🍃 Spring Boot Backend (Port 8080)" as SpringPkg {
+        component "[Controller]\nAuthController\nCourseController\nProgressController\nAiController\nCompanyController\nUserController\nChatController\nEnrollmentController\nDashboardController\nFaceAttendanceController" as Controllers
+
+        component "[Service]\nAiService · CourseService\nProgressService · UserService\nRecommendationService\nOllamaService · ReminderService\nAiServiceClient · CloudinaryService" as Services
+
+        component "[Security]\nJWT Filter · WebSecurityConfig\nUserDetailsServiceImpl\nBCryptPasswordEncoder\nRateLimitAspect" as Security
+
+        component "[Config]\nWebSocketConfig\nCorsConfig · CloudinaryConfig\nTenantFilterAspect" as Config
+    }
+
+    package "🐍 AI Service – Python FastAPI (Port 8000)" as AIPkg {
+        component "[Router]\n/ai/chat\n/ai/roadmap\n/ai/recommend\n/ai/smart-recommend\n/ai/generate-quiz\n/ai/face-verify" as AIRoutes
+
+        component "[Service]\nHybridRecommendationEngine\n(3-Layer: Skill Gap + Collaborative\n+ Content-Based Filtering)\nOllama LLM (Llama 3)\nOpenCV LBPH Face Recognition\nTF-IDF RAG Chat" as AIServices
+    }
+}
+
+' ============================================================
+' TẦNG 3: DATA TIER (Persistence)
+' ============================================================
+package "<<Data Tier>>\nTầng Dữ Liệu" as T3 #FEF3E9 {
+    component "[Repository]\nSpring Data JPA Repositories\n(UserRepo · CourseRepo · EnrollmentRepo\nProgressRepo · QuizRepo · ChatRepo\nCompanyRepo · ActivityRepo)" as Repos
+
+    database "MySQL 8.0\n(CSDL Quan hệ)" as MySQL
+    database "Cloudinary CDN\n(Ảnh & Video)" as Cloudinary
+    database "SMTP Mail\n(Nhắc nhở & OTP)" as Mail
+    database "Ollama LLM\nlocalhost:11434\n(LLM Engine)" as Ollama
+}
+
+' ============================================================
+' EXTERNAL ACTORS
+' ============================================================
+actor "👤 Học viên / Admin\n/ Giảng viên / Company" as Users #LightCyan
+
+' ============================================================
+' CONNECTIONS
+' ============================================================
+Users --> View      : tương tác UI
+Users --> MobileView : Mobile PWA
+
+View --> Router       : điều hướng trang
+Router --> State      : gọi Axios API
+MobileView --> WS     : kết nối WebSocket
+
+State  ==[#4A6FA5]=> Controllers  : HTTPS REST API (JWT)
+WS     ==[#4A6FA5]=> Controllers  : WebSocket /ws/**
+
+Controllers --> Security : xác thực / phân quyền
+Controllers --> Services : uỷ quyền nghiệp vụ
+Services --> AIRoutes    : HTTP gọi AI Service
+Services --> Repos       : CRUD dữ liệu
+
+AIRoutes --> AIServices  : xử lý AI nội bộ
+AIServices --> Ollama    : LLM inference
+
+Repos --> MySQL          : JPA / SQL
+Services --> Cloudinary  : upload file
+Services --> Mail        : gửi email
+
+note right of Security
+  Stateless JWT (JJWT 0.11)
+  BCrypt password hash
+  Role-based: STUDENT / INSTRUCTOR
+  / COMPANY_ADMIN / ADMIN
+  AOP Rate Limiting
+end note
+
+note right of AIServices
+  Layer 1: Skill Gap Analysis
+  Layer 2: Collaborative Filtering
+  Layer 3: Content-Based TF-IDF
+  Face Verify: LBPH (OpenCV)
+  Quiz Gen: Ollama Llama3
+end note
+
+note bottom of MySQL
+  Entities: User, Course, Lesson,
+  Quiz, Enrollment, LearningProgress,
+  ChatMessage, Company, QuizResult,
+  UserActivity, VideoLesson, Answer
+end note
+
+@enduml

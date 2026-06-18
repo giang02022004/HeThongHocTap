@@ -1,0 +1,27 @@
+@startuml
+title Sơ đồ Hoạt động: Trò chuyện với AI Chatbot (Swimlane)
+skinparam linetype ortho
+
+|Học viên|
+start
+:Nhập tin nhắn vào ô Chat;
+
+|Hệ thống|
+:Tiếp nhận yêu cầu;
+:Thu thập ngữ cảnh (Lịch sử chat,\nNội dung bài học hiện tại);
+:Gửi câu hỏi và ngữ cảnh đến AI;
+
+|Hệ thống AI|
+:Phân tích ý định câu hỏi;
+:Tổng hợp kiến thức & Tìm kiếm\nkhóa học liên quan;
+:Sinh câu trả lời (Giải đáp bài học\nhoặc Gợi ý khóa học);
+:Trả kết quả về hệ thống;
+
+|Hệ thống|
+:Lưu trữ lịch sử đoạn chat;
+:Hiển thị phản hồi lên giao diện;
+
+|Học viên|
+:Nhận và Đọc câu trả lời từ AI;
+stop
+@enduml

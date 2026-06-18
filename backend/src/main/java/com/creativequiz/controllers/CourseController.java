@@ -24,10 +24,18 @@ public class CourseController {
 
     @GetMapping
     public ResponseEntity<?> layTatCaKhoaHoc(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal Object principal,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) List<Long> categoryIds,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "6") int size) {
-        return ResponseEntity.ok(courseService.getPaginatedActiveCourses(categoryId, page, size));
+        
+        Long companyId = null;
+        if (principal instanceof UserDetailsImpl) {
+            companyId = ((UserDetailsImpl) principal).getCompanyId();
+        }
+        
+        return ResponseEntity.ok(courseService.getPaginatedActiveCourses(companyId, categoryId, categoryIds, page, size));
     }
 
     @GetMapping("/admin")
@@ -90,6 +98,23 @@ public class CourseController {
             return ResponseEntity.ok().body("Cập nhật khóa học thành công!");
         }
         return ResponseEntity.notFound().build();
+    }
+
+    /**
+     * PATCH /api/courses/{id}/face-verify-setting
+     * Chỉ cập nhật cài đặt xác thực khuôn mặt — KHÔNG chạm vào bài học/câu hỏi.
+     */
+    @org.springframework.web.bind.annotation.PatchMapping("/{id}/face-verify-setting")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY_ADMIN')")
+    public ResponseEntity<?> capNhatXacThucKhuonMat(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        boolean requireFace = Boolean.TRUE.equals(body.get("requireFaceVerification"));
+        return courseRepository.findById(id).map(course -> {
+            course.setRequireFaceVerification(requireFace);
+            courseRepository.save(course);
+            return ResponseEntity.ok().body("Cập nhật cài đặt xác thực khuôn mặt thành công!");
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     @DeleteMapping("/{id}")

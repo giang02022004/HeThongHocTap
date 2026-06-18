@@ -1,0 +1,33 @@
+@startuml
+title Sơ đồ tuần tự: Nhận chứng chỉ hoàn thành
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Mở tổng quan khóa học
+activate FE
+FE -> BE : Yêu cầu thông tin tiến độ
+activate BE
+
+BE -> DB : Lấy dữ liệu tiến độ & điểm số
+activate DB
+DB --> BE : Trả về dữ liệu
+deactivate DB
+
+BE -> BE : Kiểm tra điều kiện (Hoàn thành 100%)
+BE -> BE : Khởi tạo bản ghi Chứng chỉ
+BE -> DB : Lưu lịch sử cấp chứng chỉ
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+BE --> FE : Trả về thông tin / link tải chứng chỉ
+deactivate BE
+
+FE --> User : Hiển thị nút "Tải chứng chỉ"
+
+User -> FE : Nhấn tải chứng chỉ
+FE --> User : Lưu file chứng chỉ về thiết bị
+deactivate FE
+@enduml

@@ -1,0 +1,37 @@
+@startuml
+title Sơ đồ tuần tự: Tạo và quản lý khóa học 
+
+actor "Quản trị viên" as Admin
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+Admin -> FE : Nhập thông tin khóa học (Tên, Mô tả...)
+activate FE
+FE -> FE : Kiểm tra dữ liệu đầu vào
+FE -> BE : Gửi yêu cầu tạo khóa học mới
+activate BE
+
+BE -> DB : Lưu thông tin khóa học
+activate DB
+DB --> BE : Trả về khóa học (kèm ID)
+deactivate DB
+
+BE --> FE : Báo tạo khóa học thành công
+deactivate BE
+FE --> Admin : Hiển thị danh sách khóa học
+
+Admin -> FE : Nhấn thêm bài giảng & Tải lên tài liệu
+FE -> BE : Gửi file tài liệu / video
+activate BE
+BE -> BE : Xử lý lưu trữ file
+BE -> DB : Lưu thông tin bài giảng mới
+activate DB
+DB --> BE : Xác nhận lưu
+deactivate DB
+BE --> FE : Thông báo thêm bài giảng thành công
+deactivate BE
+
+FE --> Admin : Cập nhật lại cấu trúc bài giảng
+deactivate FE
+@enduml

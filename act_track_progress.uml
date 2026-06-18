@@ -1,0 +1,39 @@
+@startuml
+title Sơ đồ Hoạt động: Quản lý theo dõi tiến độ (Swimlane)
+skinparam linetype ortho
+
+|Quản lý (Company Admin)|
+start
+:Đăng nhập hệ thống;
+:Truy cập trang "Theo dõi tiến độ" (Dashboard);
+
+|Hệ thống|
+:Lấy `company_id` của Quản lý;
+:Truy vấn danh sách Học viên thuộc `company_id`;
+:Tính toán % tiến độ và điểm số từng người;
+:Hiển thị Bảng thống kê tổng quan;
+
+|Quản lý (Company Admin)|
+:Xem danh sách học viên;
+if (Cần tìm người chậm tiến độ?) then (Có)
+  :Thiết lập bộ lọc (VD: Tiến độ < 50%);
+  |Hệ thống|
+  :Lọc dữ liệu;
+  :Cập nhật lại danh sách trên màn hình;
+  |Quản lý (Company Admin)|
+else (Không)
+endif
+
+:Chọn Học viên cụ thể;
+:Nhấn nút "Gửi nhắc nhở học tập";
+
+|Hệ thống|
+:Tạo thông báo (Notification / Email);
+:Gửi đến Học viên được chọn;
+:Lưu lịch sử nhắc nhở;
+
+|Quản lý (Company Admin)|
+:Nhận thông báo "Đã gửi thành công";
+
+stop
+@enduml

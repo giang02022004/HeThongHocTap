@@ -1,0 +1,20 @@
+@startuml
+title Sơ đồ tuần tự: Đăng xuất
+
+actor "Người dùng" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+
+User -> FE : Nhấn nút Đăng xuất
+activate FE
+FE -> BE : Gửi yêu cầu hủy phiên đăng nhập
+activate BE
+
+BE -> BE : Vô hiệu hóa Token / Xóa Cookie
+BE --> FE : Trả về thông báo thành công
+deactivate BE
+
+FE -> FE : Xóa dữ liệu người dùng (Local Storage)
+FE --> User : Chuyển hướng về trang Đăng nhập
+deactivate FE
+@enduml

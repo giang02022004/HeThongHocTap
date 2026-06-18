@@ -1,0 +1,258 @@
+@startuml
+allowmixing
+title Sơ đồ ERD Mức Logic Toàn Diện (Chuẩn hệ VN - Đã Việt hóa toàn bộ)
+
+' Cấu hình màu sắc an toàn để chống lỗi Render (Graphviz)
+hide circle
+hide methods
+
+skinparam class {
+    BackgroundColor LightCyan
+    BorderColor DarkCyan
+    ArrowColor Black
+}
+skinparam usecase {
+    BackgroundColor #E6E6FA
+    BorderColor DarkPurple
+    ArrowColor Black
+}
+
+' === BẢNG THỰC THỂ CHÍNH ===
+entity "DOANH_NGHIEP" as company {
+  MaDoanhNghiep
+  TenDoanhNghiep
+  Subdomain
+  LogoUrl
+  MauChuDe
+  TrangThai
+  NgheNghiepTuChon
+  KyNangTuChon
+  MucTieuTuChon
+  SoThichTuChon
+  NgayTao
+}
+
+entity "NGUOI_DUNG" as user {
+  MaNguoiDung
+  TenDangNhap
+  Email
+  MatKhau
+  VaiTro
+  CapDo
+  SoThich
+  KyNang
+  NgheNghiep
+  MucTieu
+  KieuHoc
+  TongKetHanhVi
+  TrangThai
+  AnhDaiDien
+  LoTrinhAI
+  AnhKhuonMat
+  NgayTao
+}
+
+entity "DANH_MUC" as category {
+  MaDanhMuc
+  TenDanhMuc
+  MoTa
+  TrangThai
+  KieuRiengTu
+}
+
+entity "KHOA_HOC" as course {
+  MaKhoaHoc
+  TieuDe
+  MoTa
+  CapDo
+  TrangThai
+  AnhBia
+  KieuRiengTu
+  NgayTao
+}
+
+entity "BAI_GIANG" as lesson {
+  MaBaiGiang
+  TieuDe
+  NoiDung
+  ThuTu
+}
+
+entity "BAI_GIANG_VIDEO" as videolesson {
+  MaVideo
+  TieuDe
+  DuongDan
+  AnhThuNho
+  ThoiLuong
+}
+
+entity "TAI_LIEU_DOC" as reading {
+  MaTaiLieu
+  NoiDung
+}
+
+entity "BAI_KIEM_TRA" as quiz {
+  MaBaiKiemTra
+  TieuDe
+  CapDo
+}
+
+entity "CAU_HOI" as question {
+  MaCauHoi
+  NoiDung
+  DoKho
+  DoKhoAI
+  LoaiCauHoi
+}
+
+entity "DAP_AN" as answer {
+  MaDapAn
+  NoiDung
+  LaDapAnDung
+  GiaiThich
+}
+
+' === BẢNG TRUNG GIAN & TRACKING ===
+entity "GHI_DANH" as enrollment {
+  MaGhiDanh
+  NgayGhiDanh
+}
+
+entity "TIEN_DO_HOC" as progress {
+  MaTienDo
+  DaXemVideo
+  DaLamBai
+  ThoiGianXem
+}
+
+entity "KET_QUA_THI" as quizresult {
+  MaKetQua
+  DiemSo
+  CapDo
+  ThoiGianLam
+  NgayNop
+}
+
+entity "BAI_THI_NHAP" as quizdraft {
+  MaBaiNhap
+  DuLieuNhap
+  NgayCapNhat
+}
+
+entity "NHAT_KY_HOAT_DONG" as activity {
+  MaNhatKy
+  LoaiHoatDong
+  MaMucTieu
+  ChiTiet
+  ThoiGian
+}
+
+entity "TIN_NHAN_CHAT" as chat {
+  MaTinNhan
+  NoiDung
+  NgayTao
+  DaDoc
+  DaThuHoi
+}
+
+entity "TIN_NHAN_AI" as aichat {
+  MaTinNhanAI
+  VaiTro
+  NoiDung
+  NgayTao
+}
+
+' === QUAN HỆ (OVALS) ===
+usecase "quản lý" as ql_user
+usecase "quản lý" as ql_dm
+usecase "quản lý" as ql_course
+usecase "phân loại" as phanloai
+usecase "bao gồm" as baogom
+usecase "có" as co_video
+usecase "có" as co_doc
+usecase "chứa" as chua_quiz
+usecase "gắn với" as gan_question
+usecase "chứa" as chua_question
+usecase "có đáp án" as co_answer
+
+usecase "thực hiện" as thuchien_enroll
+usecase "nhận" as nhan_enroll
+
+usecase "theo dõi" as theodoi_prog
+usecase "lưu" as luu_prog
+
+usecase "làm" as lam_result
+usecase "của" as cua_result
+
+usecase "tạo" as tao_draft
+usecase "thuộc" as thuoc_draft
+
+usecase "sinh ra" as sinh_act
+usecase "gửi/nhận" as gui_chat
+usecase "chat AI" as gui_aichat
+
+' === LIÊN KẾT & BẢN SỐ CHUẨN MERISE/CHEN ===
+
+company "0,n" -down- ql_user
+ql_user -down- "1,1" user
+
+company "0,n" -- ql_dm
+ql_dm -- "1,1" category
+
+company "0,n" -- ql_course
+ql_course -- "1,1" course
+
+category "0,n" -down- phanloai
+phanloai -down- "1,1" course
+
+course "1,n" -down- baogom
+baogom -down- "1,1" lesson
+
+course "0,n" -- chua_quiz
+chua_quiz -- "1,1" quiz
+
+lesson "0,n" -- co_video
+co_video -- "1,1" videolesson
+
+lesson "0,n" -- co_doc
+co_doc -- "1,1" reading
+
+lesson "0,n" -right- gan_question
+gan_question -right- "0,1" question
+
+quiz "1,n" -down- chua_question
+chua_question -down- "0,1" question
+
+question "1,n" -down- co_answer
+co_answer -down- "1,1" answer
+
+user "0,n" -right- thuchien_enroll
+thuchien_enroll -right- "1,1" enrollment
+course "0,n" -left- nhan_enroll
+nhan_enroll -left- "1,1" enrollment
+
+user "0,n" -- theodoi_prog
+theodoi_prog -- "1,1" progress
+lesson "0,n" -- luu_prog
+luu_prog -- "1,1" progress
+
+user "0,n" -- lam_result
+lam_result -- "1,1" quizresult
+quiz "0,n" -- cua_result
+cua_result -- "1,1" quizresult
+
+user "0,n" -- tao_draft
+tao_draft -- "1,1" quizdraft
+quiz "0,n" -- thuoc_draft
+thuoc_draft -- "1,1" quizdraft
+
+user "0,n" -- sinh_act
+sinh_act -- "1,1" activity
+
+user "0,n" -- gui_chat
+gui_chat -- "1,1" chat
+
+user "0,n" -- gui_aichat
+gui_aichat -- "1,1" aichat
+
+@enduml

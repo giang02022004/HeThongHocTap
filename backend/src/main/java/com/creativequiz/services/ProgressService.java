@@ -244,6 +244,29 @@ public class ProgressService {
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public void resetCourseForRetake(Long userId, Long courseId) {
+        Optional<Course> courseOpt = khoaHocRepo.findById(courseId);
+        if (courseOpt.isEmpty()) {
+            return;
+        }
+
+        Course course = courseOpt.get();
+        List<Long> quizIds = course.getQuizzes().stream()
+                .map(Quiz::getId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        if (!quizIds.isEmpty()) {
+            ketQuaRepo.deleteByUserIdAndQuizIdIn(userId, quizIds);
+            for (Long quizId : quizIds) {
+                quizDraftRepo.deleteByUserIdAndQuizId(userId, quizId);
+            }
+        }
+
+        logActivity(userId, "RETAKE_QUIZ", courseId, "Bat dau thi lai khoa hoc");
+    }
+
     // --- LOGIC LƯU NHÁP ---
     @org.springframework.transaction.annotation.Transactional
     public void luuBanNhap(Long userId, Long quizId, String duLieu) {

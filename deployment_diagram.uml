@@ -1,0 +1,203 @@
+@startuml
+title Deployment Diagram — Hệ Thống Học Tập Thông Minh (SmartLearn)
+
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 12
+skinparam backgroundColor #F5F7FF
+skinparam roundCorner 12
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam nodeStyle rectangle
+
+skinparam node {
+    BackgroundColor #DBEAFE
+    BorderColor #2563EB
+    BorderThickness 2
+    FontColor #1E3A8A
+    FontStyle bold
+    FontSize 13
+}
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #3B82F6
+    BorderThickness 1.5
+    FontColor #1E3A8A
+    FontSize 11
+}
+skinparam artifact {
+    BackgroundColor #FEF9C3
+    BorderColor #CA8A04
+    BorderThickness 1.5
+    FontColor #713F12
+    FontSize 11
+}
+skinparam database {
+    BackgroundColor #FEF2F2
+    BorderColor #DC2626
+    BorderThickness 2
+    FontColor #7F1D1D
+    FontSize 12
+}
+skinparam cloud {
+    BackgroundColor #F0FDF4
+    BorderColor #16A34A
+    BorderThickness 2
+    FontColor #14532D
+    FontSize 12
+}
+skinparam ArrowColor #2563EB
+skinparam ArrowThickness 2
+
+' ================================================================
+' USER DEVICES
+' ================================================================
+node "💻 Thiết Bị Người Dùng — PC / Laptop" as PCNode {
+    component "Trình duyệt Web\n(Chrome / Firefox / Edge)" as Browser
+    artifact "SPA Bundle\n(index.html · main.js · CSS)" as SPABundle
+    Browser --> SPABundle : tải lần đầu
+}
+
+node "📱 Thiết Bị Di Động — Android" as MobileNode {
+    artifact "SmartLearn.apk\n(Capacitor Android Wrapper)" as APK
+    component "WebView\n(PWA-based)" as WebView
+    APK --> WebView
+}
+
+' ================================================================
+' DEVELOPMENT MACHINE (for local Ollama)
+' ================================================================
+node "🖥️ Máy Chủ Phát Triển / On-Premise Server" as DevServer {
+
+    node "Docker Container (optional)" as DockerLayer {
+
+        node "Nginx Reverse Proxy\nPort: 80 / 443" as NginxNode {
+            component "nginx.conf\n(SSL Termination\nLoad Balancing\nStatic File Serve)" as NginxConf
+        }
+
+        node "Spring Boot Application Server\nJava 17 · JVM · Port: 8080" as SpringNode {
+            artifact "backend-0.0.1-SNAPSHOT.jar\n(Executable JAR)" as SpringJAR
+            component "Spring Boot Runtime\n(Embedded Tomcat 10\nStateless Sessions)" as SpringRuntime
+            component "Spring Security\n(JWT Filter Chain\nBCrypt · RBAC)" as SpringSec
+            component "Spring Data JPA\n(Hibernate ORM\n17 Repositories)" as JPA
+            component "WebSocket Broker\n(STOMP /ws/**\nIn-memory broker)" as WSBroker
+            component "Spring Mail\n(SMTP Client\nReminder Scheduler)" as MailClient
+            SpringJAR --> SpringRuntime
+        }
+
+        node "AI Service\nPython 3.10 · Uvicorn · Port: 8000" as AINode {
+            artifact "main.py\nrecommendation_engine.py" as AIPy
+            component "FastAPI Runtime\n(Uvicorn ASGI)" as FastAPIRuntime
+            component "OpenCV 4\n(LBPH Face Recognizer\nHaarcascade XML)" as OpenCVComp
+            component "scikit-learn\n(TF-IDF Vectorizer\nCosine Similarity)" as SklearnComp
+            AIPy --> FastAPIRuntime
+        }
+    }
+
+    node "Ollama LLM Server\nPort: 11434 (localhost)" as OllamaNode {
+        component "llama3 Model\n(~4GB GGUF weights)" as Llama3
+        component "Ollama API\n(REST: /api/generate\nstream=False)" as OllamaAPI
+        Llama3 --> OllamaAPI
+    }
+
+    database "MySQL 8.0\nPort: 3306\ncharset: utf8mb4" as MySQLDB {
+        component "Schema: creativequiz\n13 Tables (InnoDB)\nIndexed & FK-constrained" as MySQLSchema
+    }
+
+    ' Internal connections on server
+    NginxConf --> SpringRuntime    : reverse proxy :8080
+    NginxConf --> FastAPIRuntime   : reverse proxy :8000 (/ai/**)
+    SpringRuntime --> SpringSec
+    SpringRuntime --> JPA
+    SpringRuntime --> WSBroker
+    SpringRuntime --> MailClient
+    JPA --> MySQLSchema            : JDBC TCP :3306
+    FastAPIRuntime --> OllamaAPI   : HTTP localhost:11434
+    FastAPIRuntime --> OpenCVComp
+    FastAPIRuntime --> SklearnComp
+    SpringRuntime --> FastAPIRuntime : HTTP localhost:8000\n(AIServiceClient)
+}
+
+' ================================================================
+' CLOUD EXTERNAL SERVICES
+' ================================================================
+cloud "☁️ Cloudinary CDN\n(Media Storage)" as CloudinaryCDN {
+    component "Image Store\n(avatars, thumbnails)" as ImageStore
+    component "Video Store\n(lesson videos, HLS)" as VideoStore
+    component "PDF Store\n(reading materials)" as PDFStore
+}
+
+cloud "📧 SMTP Cloud Server\n(Gmail / Mailtrap)" as SMTPCloud {
+    component "Email Delivery\n(OTP · Reminders\nPassword Reset)" as EmailDelivery
+}
+
+cloud "🌐 Internet" as Internet
+
+' ================================================================
+' DEPLOYMENT CONNECTIONS
+' ================================================================
+
+' Users → Internet
+Browser --> Internet  : HTTPS :443
+WebView --> Internet  : HTTPS :443
+
+' Internet → Dev Server (Nginx)
+Internet --> NginxConf : HTTPS :443 / WS: wss://
+
+' Nginx → Services (internal routing already shown above)
+
+' Spring Boot → External Cloud
+SpringRuntime --> CloudinaryCDN  : HTTPS API\n(cloudinary-http44 SDK)
+MailClient --> SMTPCloud         : SMTP :587\n(TLS)
+
+' Static Assets served
+NginxConf --> SPABundle : serve React build/
+
+' ================================================================
+' PORT SUMMARY (notes)
+' ================================================================
+note bottom of NginxNode
+  Routing Rules:
+  /           → serve React SPA (dist/)
+  /api/**     → proxy: localhost:8080
+  /ai/**      → proxy: localhost:8000
+  /ws/**      → proxy: localhost:8080 (WebSocket upgrade)
+end note
+
+note right of SpringNode
+  JVM Flags: -Xmx512m -Xms256m
+  Active Profile: prod
+  DB URL: jdbc:mysql://localhost:3306/creativequiz
+  JWT Secret: HS256 (env variable)
+  Cloudinary: env variables
+end note
+
+note right of AINode
+  Startup: uvicorn main:app --host 0.0.0.0 --port 8000
+  CORS: allow_origins=["*"]
+  Loaded at startup: HybridRecommendationEngine()
+  Face threshold: confidence < 45 (LBPH distance)
+end note
+
+note bottom of OllamaNode
+  Command: ollama serve
+  Model pull: ollama pull llama3
+  Context window: 32768 tokens
+  temperature: 0 (deterministic)
+end note
+
+note bottom of MySQLDB
+  Charset: utf8mb4_unicode_ci
+  Engine: InnoDB
+  Key Tables:
+  users, courses, enrollments,
+  learning_progress, quiz_results,
+  ai_chat_messages, companies
+end note
+
+note right of CloudinaryCDN
+  SDK: cloudinary-http44 v1.36.0
+  Formats: MP4, HLS, JPEG, PNG, PDF
+  CDN distribution globally
+end note
+
+@enduml

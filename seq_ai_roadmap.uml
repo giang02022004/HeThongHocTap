@@ -1,0 +1,40 @@
+@startuml
+title Sơ đồ tuần tự: Tạo lộ trình học tập cá nhân hóa AI
+
+actor "Người học" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Dịch vụ AI" as AI
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Nhấn "Tạo lộ trình học tập"
+activate FE
+FE -> BE : Yêu cầu sinh lộ trình cá nhân
+activate BE
+
+BE -> DB : Lấy thông tin & sở thích người dùng
+activate DB
+DB --> BE : Trả về hồ sơ người học
+deactivate DB
+
+BE -> DB : Lấy danh sách khóa học hiện có
+activate DB
+DB --> BE : Trả về dữ liệu khóa học
+deactivate DB
+
+BE -> AI : Gửi dữ liệu yêu cầu xây dựng lộ trình
+activate AI
+AI -> AI : Phân tích & Gắn kết khóa học
+AI --> BE : Trả về danh sách lộ trình theo tuần
+deactivate AI
+
+BE -> DB : Lưu lộ trình vào hồ sơ người dùng
+activate DB
+DB --> BE : Trả về trạng thái lưu thành công
+deactivate DB
+BE --> FE : Trả về kết quả lộ trình
+deactivate BE
+
+FE --> User : Hiển thị lộ trình học tập
+deactivate FE
+@enduml

@@ -61,4 +61,8 @@ public class Course {
 
     @Column(name = "is_private", columnDefinition = "boolean default false")
     private Boolean isPrivate = false;
+
+    @Column(name = "require_face_verification", columnDefinition = "boolean default false")
+    private Boolean requireFaceVerification = false;
 }
+

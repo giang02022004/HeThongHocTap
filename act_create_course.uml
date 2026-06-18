@@ -1,0 +1,39 @@
+@startuml
+title Sơ đồ Hoạt động: Quy trình Tạo & Quản lý Khóa học (Swimlane)
+
+|Quản trị viên|
+start
+:Đăng nhập tài khoản Admin;
+:Truy cập mục Quản lý Khóa học;
+:Tạo Khóa học mới (Nhập Tên, Mô tả...);
+
+|Hệ thống|
+:Lưu thông tin cơ bản;
+
+|Quản trị viên|
+repeat
+  :Thêm Chương / Bài giảng mới;
+  if (Loại học liệu?) then (Video)
+    :Tải lên file Video;
+  else (Văn bản)
+    :Tải lên Tài liệu / Soạn thảo Text;
+  endif
+  
+  |Hệ thống|
+  :Lưu trữ file lên Cloud;
+  :Cập nhật dữ liệu bài giảng vào DB;
+
+|Quản trị viên|
+repeat while (Cần thêm bài học?) is (Có)
+-> Không;
+
+:Kiểm tra lại toàn bộ cấu trúc;
+:Nhấn Xuất bản (Publish) khóa học;
+
+|Hệ thống|
+:Cập nhật trạng thái thành "Đang mở";
+
+|Quản trị viên|
+:Hoàn tất quy trình tạo khóa học;
+stop
+@enduml

@@ -1,0 +1,37 @@
+@startwbs
+title Sơ đồ Phân cấp Chức năng (BFD - Business Function Diagram)
+
+* Hệ thống Học tập Suốt đời (HocTapLSM)
+** 1. Quản lý Tài khoản & Cá nhân
+*** 1.1 Đăng ký / Đăng nhập / Đăng xuất
+*** 1.2 Bảng điều khiển cá nhân (Dashboard)
+*** 1.3 Quản lý hồ sơ & Đổi mật khẩu
+*** 1.4 Đăng ký khuôn mặt mẫu (Bảo mật)
+*** 1.5 Xem lịch sử hoạt động
+** 2. Học tập Trực tuyến (E-Learning)
+*** 2.1 Tìm kiếm & Lọc khóa học
+*** 2.2 Thanh toán khóa học (Có phí)
+*** 2.3 Đăng ký / Ghi danh (Miễn phí / B2B)
+*** 2.4 Xem Video bài giảng
+*** 2.5 Đọc tài liệu học tập đính kèm
+*** 2.6 Làm bài kiểm tra (Quiz)
+*** 2.7 Đánh giá & Phản hồi khóa học
+*** 2.8 Tải chứng chỉ hoàn thành
+** 3. Tính năng AI (Trí tuệ nhân tạo)
+*** 3.1 Xác thực điểm danh bằng khuôn mặt
+*** 3.2 Trợ lý ảo hỗ trợ học tập (Chatbot NLP)
+*** 3.3 Tư vấn lộ trình học cá nhân hóa
+*** 3.4 Tự động sinh câu hỏi trắc nghiệm
+** 4. Quản lý Đào tạo & Hệ thống (Admin)
+*** 4.1 Quản lý Danh mục & Chuyên ngành
+*** 4.2 Quản lý Khóa học (CRUD)
+*** 4.3 Upload & Quản lý bài giảng
+*** 4.4 Quản lý Ngân hàng câu hỏi
+*** 4.5 Phân quyền & Quản lý người dùng
+*** 4.6 Báo cáo thống kê toàn hệ thống
+** 5. Quản trị Doanh nghiệp (B2B)
+*** 5.1 Cấu hình không gian doanh nghiệp
+*** 5.2 Quản lý nhân sự nội bộ công ty
+*** 5.3 Gán khóa học bắt buộc cho nhân viên
+*** 5.4 Xem báo cáo & Thống kê tiến độ nhân sự
+@endwbs

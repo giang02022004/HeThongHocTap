@@ -1,0 +1,46 @@
+@startuml
+title Sơ đồ Trạng thái (State Machine) - Tiến trình Sinh Bài Kiểm Tra AI (AI Quiz Generation)
+
+skinparam state {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor #333333
+}
+
+[*] --> IDLE : Bắt đầu
+
+IDLE --> EXTRACTING_TEXT : Người dùng tải file PDF/Word lên
+
+state EXTRACTING_TEXT {
+  EXTRACTING_TEXT : OCR & Phân tích ngữ nghĩa
+  EXTRACTING_TEXT : Tách bóc nội dung bài học
+}
+
+EXTRACTING_TEXT --> FAILED : Định dạng file không hợp lệ
+EXTRACTING_TEXT --> GENERATING_QUESTIONS : Trích xuất thành công
+
+state GENERATING_QUESTIONS {
+  GENERATING_QUESTIONS : Gọi API AI (LLM)
+  GENERATING_QUESTIONS : Sinh câu hỏi theo mức độ (Dễ, Trung bình, Khó)
+}
+
+GENERATING_QUESTIONS --> FAILED : Lỗi kết nối API / Hết Token
+GENERATING_QUESTIONS --> DRAFT_QUIZ : AI sinh xong dữ liệu
+
+state FAILED {
+  FAILED : Lưu log lỗi
+  FAILED : Thông báo cho giảng viên
+}
+
+FAILED --> IDLE : Hủy thao tác
+FAILED --> GENERATING_QUESTIONS : Thử lại (Retry)
+
+state DRAFT_QUIZ {
+  DRAFT_QUIZ : Giảng viên duyệt lại câu hỏi
+  DRAFT_QUIZ : Thêm/Sửa/Xóa thủ công
+}
+
+DRAFT_QUIZ --> PUBLISHED : Giảng viên phê duyệt
+PUBLISHED --> [*] : Bài test sẵn sàng cho Sinh viên
+
+@enduml

@@ -28,12 +28,13 @@ public class UserDetailsImpl implements UserDetails {
   private String learningStyle;
   private String behaviorSummary;
   private Long companyId;
+  private String ageGroup;
 
   private Collection<? extends GrantedAuthority> authorities;
 
   public UserDetailsImpl(Long id, String username, String email, String password,
       String job, String goals, String interests, String skills, String level,
-      String learningStyle, String behaviorSummary, Long companyId,
+      String learningStyle, String behaviorSummary, Long companyId, String ageGroup,
       Collection<? extends GrantedAuthority> authorities) {
     this.id = id;
     this.username = username;
@@ -47,6 +48,7 @@ public class UserDetailsImpl implements UserDetails {
     this.learningStyle = learningStyle;
     this.behaviorSummary = behaviorSummary;
     this.companyId = companyId;
+    this.ageGroup = ageGroup;
     this.authorities = authorities;
   }
 
@@ -70,6 +72,7 @@ public class UserDetailsImpl implements UserDetails {
         user.getLearningStyle(),
         user.getBehaviorSummary(),
         user.getCompany() != null ? user.getCompany().getId() : null,
+        user.getAgeGroup(),
         authorities);
   }
 
@@ -126,6 +129,10 @@ public class UserDetailsImpl implements UserDetails {
 
   public String getBehaviorSummary() {
     return behaviorSummary;
+  }
+
+  public String getAgeGroup() {
+    return ageGroup;
   }
 
   @Override

@@ -1,0 +1,253 @@
+@startuml
+allowmixing
+title Sơ đồ ERD khái niệm (Entity-Relationship Diagram)
+
+skinparam BackgroundColor White
+skinparam class {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+    AttributeIconSize 0
+}
+skinparam usecase {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+}
+
+' Ẩn icon class 'C' và phương thức để giống ERD Entity
+hide circle
+hide empty methods
+
+skinparam linetype ortho
+skinparam nodesep 20
+skinparam ranksep 30
+
+' === CÁC THỰC THỂ (ENTITIES) ===
+
+class CONGTY {
+  id
+  ten_cong_ty
+  ten_mien_phu
+  logo_url
+  mau_chu_dao
+  trang_thai
+  custom_goals
+  custom_interests
+  custom_jobs
+  custom_skills
+  ngay_tao
+}
+
+class NGUOIDUNG {
+  id
+  ten
+  email
+  mat_khau
+  vai_tro
+  cap_do
+  so_thich
+  ky_nang
+  cong_viec
+  muc_tieu
+  avatar
+  tom_tat_hanh_vi
+  trang_thai
+  ngay_tao
+}
+
+class DANHMUC {
+  id
+  ten_danh_muc
+  mo_ta
+  trang_thai
+  is_private
+}
+
+class KHOAHOC {
+  id
+  ten_khoa_hoc
+  mo_ta
+  cap_do
+  trang_thai
+  hinh_anh
+  ngay_tao
+  is_private
+}
+
+class BAIHOC {
+  id
+  tieu_de
+  noi_dung
+  thu_tu
+}
+
+class VIDEOBAIHOC {
+  id
+  url
+  thoi_luong
+}
+
+class NOIDUNGDOC {
+  id
+  noi_dung
+}
+
+class BAIKIEMTRA {
+  id
+  tieu_de
+  cap_do
+}
+
+class CAUHOI {
+  id
+  noi_dung
+  do_kho
+  muc_do_ai
+  loai_cau_hoi
+}
+
+class DAPAN {
+  id
+  noi_dung
+  la_dung
+  giai_thich
+}
+
+class DANGKYKHOAHOC {
+  id
+  ngay_dang_ky
+}
+
+class TIENDOHOC {
+  id
+  da_hoan_thanh
+}
+
+class KETQUA {
+  id
+  diem
+  cap_do
+  thoi_gian_lam
+  ngay_nop
+}
+
+class QUIZNHAP {
+  id
+  du_lieu
+}
+
+class TINNHANCHAT {
+  id
+  noi_dung
+  ngay_tao
+}
+
+class AICHATMESSAGES {
+  id
+  vai_tro
+  noi_dung
+  ngay_tao
+}
+
+class HOATDONGNGUOIDUNG {
+  id
+  loai_hoat_dong
+  chi_tiet
+  doi_tuong_id
+  thoi_gian
+}
+
+' === CÁC QUAN HỆ (RELATIONSHIPS) ===
+
+usecase "thuộc" as R_NguoiDung_CongTy
+usecase "quản lý" as R_DanhMuc_CongTy
+usecase "sở hữu" as R_KhoaHoc_CongTy
+usecase "chứa (cha-con)" as R_DanhMuc_DanhMuc
+usecase "nằm trong" as R_KhoaHoc_DanhMuc
+usecase "gồm" as R_BaiHoc_KhoaHoc
+usecase "có (toàn khóa)" as R_BaiKiemTra_KhoaHoc
+usecase "có (theo bài)" as R_BaiKiemTra_BaiHoc
+usecase "chứa video" as R_Video_BaiHoc
+usecase "kèm tài liệu" as R_NoiDungDoc_BaiHoc
+usecase "gồm" as R_CauHoi_BaiKiemTra
+usecase "khảo sát từ" as R_CauHoi_BaiHoc
+usecase "có" as R_DapAn_CauHoi
+usecase "đăng ký" as R_DangKy_User_Course
+usecase "học" as R_TienDo_User_Lesson
+usecase "thi" as R_KetQua_User_Quiz
+usecase "lưu nháp" as R_QuizNhap_User_Quiz
+usecase "nhắn tin" as R_TinNhanChat_NguoiDung
+usecase "tương tác AI" as R_AiChat_NguoiDung
+usecase "lưu vết" as R_NhatKy_NguoiDung
+
+' Gắn kết Quan hệ Doanh Nghiệp (Công Ty)
+CONGTY "1,1" -- R_NguoiDung_CongTy
+R_NguoiDung_CongTy -- "0,n" NGUOIDUNG
+
+CONGTY "1,1" -- R_DanhMuc_CongTy
+R_DanhMuc_CongTy -- "0,n" DANHMUC
+
+CONGTY "1,1" -- R_KhoaHoc_CongTy
+R_KhoaHoc_CongTy -- "0,n" KHOAHOC
+
+' Danh mục
+DANHMUC "1,1" -- R_DanhMuc_DanhMuc
+R_DanhMuc_DanhMuc -- "0,n" DANHMUC 
+
+DANHMUC "1,1" -- R_KhoaHoc_DanhMuc
+R_KhoaHoc_DanhMuc -- "0,n" KHOAHOC
+
+' Khóa học cấu trúc
+KHOAHOC "1,1" -- R_BaiHoc_KhoaHoc
+R_BaiHoc_KhoaHoc -- "0,n" BAIHOC
+
+KHOAHOC "1,1" -- R_BaiKiemTra_KhoaHoc
+R_BaiKiemTra_KhoaHoc -- "0,n" BAIKIEMTRA
+
+BAIHOC "1,1" -- R_BaiKiemTra_BaiHoc
+R_BaiKiemTra_BaiHoc -- "0,1" BAIKIEMTRA
+
+BAIHOC "1,1" -- R_Video_BaiHoc
+R_Video_BaiHoc -- "0,n" VIDEOBAIHOC
+
+BAIHOC "1,1" -- R_NoiDungDoc_BaiHoc
+R_NoiDungDoc_BaiHoc -- "0,n" NOIDUNGDOC
+
+BAIKIEMTRA "1,1" -- R_CauHoi_BaiKiemTra
+R_CauHoi_BaiKiemTra -- "1,n" CAUHOI
+
+BAIHOC "1,1" -- R_CauHoi_BaiHoc
+R_CauHoi_BaiHoc -- "0,n" CAUHOI
+
+CAUHOI "1,1" -- R_DapAn_CauHoi
+R_DapAn_CauHoi -- "1,n" DAPAN
+
+' Các thực thể liên kết với NguoiDung
+NGUOIDUNG "1,1" -- R_DangKy_User_Course
+R_DangKy_User_Course -- "0,n" DANGKYKHOAHOC
+DANGKYKHOAHOC "0,n" -- "1,1" KHOAHOC
+
+NGUOIDUNG "1,1" -- R_TienDo_User_Lesson
+R_TienDo_User_Lesson -- "0,n" TIENDOHOC
+TIENDOHOC "0,n" -- "1,1" BAIHOC
+
+NGUOIDUNG "1,1" -- R_KetQua_User_Quiz
+R_KetQua_User_Quiz -- "0,n" KETQUA
+KETQUA "0,n" -- "1,1" BAIKIEMTRA
+
+NGUOIDUNG "1,1" -- R_QuizNhap_User_Quiz
+R_QuizNhap_User_Quiz -- "0,n" QUIZNHAP
+QUIZNHAP "0,n" -- "1,1" BAIKIEMTRA
+
+' Tương tác hệ thống của người dùng
+NGUOIDUNG "1,1" -- R_TinNhanChat_NguoiDung
+R_TinNhanChat_NguoiDung -- "0,n" TINNHANCHAT
+
+NGUOIDUNG "1,1" -- R_AiChat_NguoiDung
+R_AiChat_NguoiDung -- "0,n" AICHATMESSAGES
+
+NGUOIDUNG "1,1" -- R_NhatKy_NguoiDung
+R_NhatKy_NguoiDung -- "0,n" HOATDONGNGUOIDUNG
+
+@enduml

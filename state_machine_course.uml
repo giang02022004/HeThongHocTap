@@ -1,0 +1,43 @@
+@startuml
+title Sơ đồ Trạng thái (State Machine) - Vòng đời Khóa học (Course Lifecycle)
+
+skinparam state {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor #333333
+}
+
+[*] --> DRAFT : Giảng viên tạo mới
+
+state DRAFT {
+  DRAFT : Đang biên soạn nội dung
+  DRAFT : Sinh viên không nhìn thấy
+}
+
+DRAFT --> REVIEW : Gửi yêu cầu kiểm duyệt (Gửi lên Admin)
+
+state REVIEW {
+  REVIEW : Admin/Manager đang đánh giá chất lượng
+}
+
+REVIEW --> DRAFT : Từ chối (Cần sửa đổi)
+REVIEW --> PUBLISHED : Duyệt thành công
+
+state PUBLISHED {
+  PUBLISHED : Sinh viên có thể tìm kiếm
+  PUBLISHED : Mở cổng ghi danh (Enrollment)
+}
+
+PUBLISHED --> HIDDEN : Ẩn tạm thời (Bảo trì/Cập nhật)
+HIDDEN --> PUBLISHED : Mở lại khóa học
+
+PUBLISHED --> ARCHIVED : Kết thúc khóa học / Hết hạn
+
+state ARCHIVED {
+  ARCHIVED : Không nhận thêm sinh viên mới
+  ARCHIVED : Sinh viên cũ vẫn xem được tài liệu
+}
+
+ARCHIVED --> [*] : Xóa vĩnh viễn (Chỉ Admin)
+
+@enduml

@@ -2,6 +2,7 @@ package com.creativequiz.services;
 
 import com.creativequiz.models.*;
 import com.creativequiz.payload.request.CourseRequest;
+import com.creativequiz.dto.CourseSummaryDTO;
 import com.creativequiz.repository.CourseRepository;
 import com.creativequiz.repository.UserRepository;
 import com.creativequiz.repository.EnrollmentRepository;
@@ -25,9 +26,9 @@ public class CourseService {
     @Autowired
     private AiService aiService;
 
-    // OllamaService: Gọi AI chạy nội bộ trên máy (Llama 3) — miễn phí, không giới hạn quota
+    // AIServiceClient: Gọi Python AI Service (TF-IDF + Ollama)
     @Autowired
-    private OllamaService ollamaService;
+    private AIServiceClient aiClient;
 
 
     @Autowired
@@ -40,13 +41,14 @@ public class CourseService {
         return courseRepository.findAllActive();
     }
 
-    public org.springframework.data.domain.Page<Course> getPaginatedActiveCourses(Long categoryId, int page, int size) {
+    public org.springframework.data.domain.Page<Course> getPaginatedActiveCourses(Long companyId, Long categoryId, List<Long> categoryIds, int page, int size) {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
         if (categoryId != null) {
-            // Cần thêm phương thức này vào Repository
-            return courseRepository.findAllByCategoryIdAndActive(categoryId, pageable);
+            return courseRepository.findAllAvailableByCategoryId(companyId, categoryId, pageable);
+        } else if (categoryIds != null && !categoryIds.isEmpty()) {
+            return courseRepository.findAllAvailableByCategoryIdIn(companyId, categoryIds, pageable);
         }
-        return courseRepository.findAllActive(pageable);
+        return courseRepository.findAllAvailable(companyId, pageable);
     }
 
     /**
@@ -101,116 +103,68 @@ public class CourseService {
             enrolledCourseIds.add(en.getCourse().getId());
         });
 
-        // Lọc những khóa học chưa đăng ký
-        List<Course> availableCourses = allCourses.stream()
+        // Lọc những khóa học phù hợp với công ty và chưa đăng ký
+        Long companyId = user.getCompany() != null ? user.getCompany().getId() : null;
+        List<Course> availableCourses = getAvailableCoursesForUser(companyId).stream()
+                .filter(c -> c.getStatus() == null || !c.getStatus().equals("deleted"))
                 .filter(c -> !enrolledCourseIds.contains(c.getId()))
                 .collect(java.util.stream.Collectors.toList());
 
         // ============================================================
-        // BƯỚC 1: Thử dùng Ollama (AI nội bộ) trước
+        // BƯỚC 1: Gọi Python AI Service (TF-IDF + Ollama)
         // ============================================================
-        if (ollamaService.isRunning()) {
-            // Tạo tóm tắt danh sách khóa học để gửi cho AI (chỉ gửi khóa chưa học)
-            StringBuilder courseSummary = new StringBuilder();
-            for (Course c : availableCourses) {
-                courseSummary.append(String.format(
-                        "ID: %d | Tên: %s | Mô tả: %s | Cấp độ: %s\n",
-                        c.getId(), c.getTitle(), c.getDescription(), c.getLevel()));
-            }
+        try {
+            List<Course> physicalCourses = availableCourses;
 
-            // Gọi Ollama để lấy gợi ý
-            String ollamaJson = ollamaService.recommendCourses(
-                    user.getInterests() != null ? user.getInterests() : "Chưa có",
-                    user.getSkills() != null ? user.getSkills() : "Người mới bắt đầu",
-                    user.getLevel() != null ? user.getLevel() : "Cơ bản",
-                    courseSummary.toString()
-            );
+            List<CourseSummaryDTO> courses = physicalCourses.stream()
+                .map(c -> new CourseSummaryDTO(c.getId(), c.getTitle(), c.getDescription(), c.getLevel(), c.getImageUrl()))
+                .collect(java.util.stream.Collectors.toList());
 
-            // Parse kết quả JSON từ Ollama, chỉ đối soát với availableCourses để chặn tuyệt đối khóa đã học
-            List<Map<String, Object>> ketQua = parseOllamaResult(ollamaJson, availableCourses);
-            if (!ketQua.isEmpty()) {
-                return ketQua; // Trả về kết quả từ Ollama nếu thành công
+            String performanceSummary = ""; // Có thể nạp từ ProgressService nếu cần
+            
+            Map<String, Object> aiResult = aiClient.getRecommendations(user, courses, performanceSummary);
+            
+            if (aiResult != null && aiResult.containsKey("recommended_ids")) {
+                Object idsObj = aiResult.get("recommended_ids");
+                java.util.List<?> rawIds = (idsObj instanceof java.util.List) ? (java.util.List<?>) idsObj : new java.util.ArrayList<>();
+                
+                // Chuyển sang Set<String> để so sánh an toàn (tránh lỗi Integer vs Long)
+                java.util.Set<String> recIdStrings = rawIds.stream()
+                    .map(String::valueOf)
+                    .collect(java.util.stream.Collectors.toSet());
+
+                String reason = (String) aiResult.get("reason");
+                
+                return physicalCourses.stream()
+                        .filter(c -> recIdStrings.contains(String.valueOf(c.getId())))
+                        .map(c -> {
+                            Map<String, Object> row = new HashMap<>();
+                            row.put("course", c);
+                            row.put("aiReason", reason);
+                            return row;
+                        })
+                        .collect(java.util.stream.Collectors.toList());
             }
+        } catch (Exception e) {
+            System.err.println("[CourseService] Lỗi gọi AI Service: " + e.getMessage());
         }
 
         // ============================================================
-        // BƯỚC 2 (Fallback): Ollama không chạy hoặc trả về lỗi
-        // → Đưa ra các khóa học phổ biến nhất (Nhiều người đăng ký nhất)
+        // BƯỚC 2 (Fallback): AI lỗi hoặc không có gợi ý
+        // → Đưa ra các khóa học phổ biến nhất
         // ============================================================
-        System.out.println("[CourseService] Ollama không phản hồi hoặc lỗi, chuyển sang Gợi ý phổ biến...");
-        
-        java.util.Map<Long, Integer> enrollCounts = new java.util.HashMap<>();
-        enrollmentRepository.findAll().forEach(en -> {
-            if (en.getCourse() != null) {
-                enrollCounts.merge(en.getCourse().getId(), 1, Integer::sum);
-            }
-        });
-
+        // availableCourses đã được lọc ở trên, không cần khai báo lại
         return availableCourses.stream()
-                .sorted((c1, c2) -> enrollCounts.getOrDefault(c2.getId(), 0)
-                        .compareTo(enrollCounts.getOrDefault(c1.getId(), 0)))
                 .limit(3)
                 .map(c -> {
                     Map<String, Object> row = new HashMap<>();
                     row.put("course", c);
-                    int count = enrollCounts.getOrDefault(c.getId(), 0);
-                    row.put("aiReason", count > 0 ? "Phổ biến: Được " + count + " học viên khác lựa chọn" : "Khóa học nổi bật mới nhất");
+                    row.put("aiReason", "Khóa học phù hợp nhất cho bạn");
                     return row;
                 })
                 .collect(java.util.stream.Collectors.toList());
     }
 
-    /**
-     * Parse chuỗi JSON từ Ollama thành danh sách kết quả gợi ý.
-     * Trích xuất courseId và reason, sau đó tìm Course tương ứng trong DB.
-     *
-     * @param json       Chuỗi JSON trả về từ Ollama
-     * @param allCourses Danh sách tất cả khóa học (để tra cứu)
-     * @return Danh sách Map { course, aiReason }
-     */
-    private List<Map<String, Object>> parseOllamaResult(String json, List<Course> allCourses) {
-        List<Map<String, Object>> ketQua = new ArrayList<>();
-        try {
-            // Tìm đoạn JSON hợp lệ trong response (để phòng AI thêm văn bản thừa)
-            int start = json.indexOf('[');
-            int end = json.lastIndexOf(']');
-            if (start == -1 || end == -1 || end <= start) return ketQua;
-            String cleanJson = json.substring(start, end + 1);
-
-            // Parse JSON bằng Jackson
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            List<Map<String, Object>> parsed = mapper.readValue(cleanJson,
-                    new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {});
-
-            // Dùng Set để ngăn ngừa AI trả về cùng 1 khóa học nhiều lần
-            java.util.Set<Long> seenIds = new java.util.HashSet<>();
-
-            // Ghép courseId với đối tượng Course thực từ database
-            for (Map<String, Object> item : parsed) {
-                if (item.get("courseId") == null) continue;
-                Long courseId = Long.valueOf(item.get("courseId").toString());
-                
-                // Nếu khóa học này đã được thêm vào kết quả rồi thì bỏ qua
-                if (!seenIds.add(courseId)) continue;
-                
-                String reason = item.getOrDefault("reason", "Phù hợp với hồ sơ của bạn").toString();
-
-                // Tìm course trong danh sách (tránh gọi DB thêm lần nữa)
-                allCourses.stream()
-                        .filter(c -> c.getId().equals(courseId))
-                        .findFirst()
-                        .ifPresent(course -> {
-                            Map<String, Object> row = new HashMap<>();
-                            row.put("course", course);
-                            row.put("aiReason", reason);
-                            ketQua.add(row);
-                        });
-            }
-        } catch (Exception e) {
-            System.err.println("[CourseService] Lỗi parse JSON từ Ollama: " + e.getMessage());
-        }
-        return ketQua;
-    }
 
     @Transactional
     public void updateProfileForTesting(Long userId) {
@@ -269,6 +223,10 @@ public class CourseService {
         khoaHoc.setDescription(yeuCau.getDescription());
         khoaHoc.setImageUrl(yeuCau.getImageUrl());
         khoaHoc.setLevel(yeuCau.getLevel());
+        khoaHoc.setRequireFaceVerification(
+            yeuCau.getRequireFaceVerification() != null ? yeuCau.getRequireFaceVerification() : false
+        );
+
         
         if (yeuCau.getCategoryId() != null) {
             Category danhMuc = new Category();

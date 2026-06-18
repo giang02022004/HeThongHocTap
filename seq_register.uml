@@ -1,0 +1,25 @@
+@startuml
+title Sơ đồ tuần tự: Đăng ký tài khoản
+
+actor "Khách" as User
+participant "Giao diện (Frontend)" as FE
+participant "Hệ thống (Backend)" as BE
+participant "Cơ sở dữ liệu" as DB
+
+User -> FE : Điền thông tin đăng ký
+activate FE
+FE -> BE : Gửi dữ liệu đăng ký
+activate BE
+
+BE -> DB : Kiểm tra và lưu thông tin
+activate DB
+DB --> BE : Trả về kết quả lưu trữ
+deactivate DB
+
+BE -> BE : Xử lý dữ liệu (Mã hóa mật khẩu)
+BE --> FE : Trả về kết quả đăng ký (Thành công/Lỗi)
+deactivate BE
+
+FE --> User : Hiển thị kết quả tương ứng
+deactivate FE
+@enduml

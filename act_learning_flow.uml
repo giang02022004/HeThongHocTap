@@ -1,0 +1,35 @@
+@startuml
+title Sơ đồ Hoạt động: Quy trình Học tập Tổng quát (Swimlane)
+
+|Người học|
+start
+:Đăng nhập hệ thống;
+:Tìm kiếm & Chọn khóa học;
+
+|Hệ thống|
+:Xử lý Đăng ký khóa học;
+
+|Người học|
+repeat
+  :Xem Video / Đọc tài liệu;
+  :Làm bài trắc nghiệm (Quiz);
+  
+  |Hệ thống|
+  :Cập nhật tiến độ học tập;
+  
+|Người học|
+repeat while (Đã học hết bài?) is (Chưa)
+-> Đã hết;
+
+|Hệ thống|
+if (Đạt 100% & Điểm bài tập hợp lệ?) then (Đạt)
+  :Cấp phát chứng chỉ hoàn thành;
+  |Người học|
+  :Tải chứng chỉ về máy;
+else (Không đạt)
+  |Hệ thống|
+  :Yêu cầu ôn tập lại;
+endif
+
+stop
+@enduml
